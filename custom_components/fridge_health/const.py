@@ -17,6 +17,7 @@ CONF_FRIDGE_TEMP = "fridge_temp"
 CONF_FREEZER_TEMP = "freezer_temp"
 CONF_FRIDGE_DOOR = "fridge_door"
 CONF_FREEZER_DOOR = "freezer_door"
+CONF_SHARED_DOOR = "shared_door"
 
 CONF_THRESHOLD = "threshold"
 CONF_NOTICE = "notice"

@@ -63,7 +63,7 @@ The possible cause is a hint, not a diagnosis.
 - Home Assistant 2026.9 or newer
 - A plug that measures power (W) and energy (kWh, a meter that only counts up)
 - A temperature sensor in the room
-- Recommended: temperature sensors in the fridge and freezer and a door contact. Without them, a changed thermostat, defrosting, a better reference and the cause cannot be detected.
+- Recommended: temperature sensors in the fridge and freezer and a door contact. One contact for both doors is enough, for example in the gap between them. Without them, a changed thermostat, defrosting, a better reference and the cause cannot be detected.
 
 The compressor must switch on and off. Appliances with an inverter compressor that runs almost all the time are not a good fit.
 
@@ -170,7 +170,7 @@ Der Verdacht ist ein Hinweis, keine Diagnose.
 - Home Assistant 2026.9 oder neuer
 - Eine Steckdose, die Leistung (W) und Energie (kWh, fortlaufender Zähler) misst
 - Ein Temperatursensor im Raum
-- Empfohlen: Temperatursensoren in Kühlfach und Eisfach und ein Türkontakt. Ohne sie lassen sich ein verstellter Regler, das Abtauen, eine bessere Referenz und die Ursache nicht erkennen.
+- Empfohlen: Temperatursensoren in Kühlfach und Eisfach und ein Türkontakt. Ein Kontakt für beide Türen reicht, zum Beispiel am Spalt dazwischen. Ohne sie lassen sich ein verstellter Regler, das Abtauen, eine bessere Referenz und die Ursache nicht erkennen.
 
 Der Kompressor muss sich ein- und ausschalten. Für Geräte mit Inverter-Kompressor, der fast ständig läuft, ist die Integration nicht gut geeignet.
 

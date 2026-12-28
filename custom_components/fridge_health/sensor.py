@@ -26,6 +26,7 @@ from .const import (
     CONF_FREEZER_TEMP,
     CONF_FRIDGE_DOOR,
     CONF_FRIDGE_TEMP,
+    CONF_SHARED_DOOR,
 )
 from .entity import FridgeEntity
 from .logic import CAUSES, CONDITIONS
@@ -138,6 +139,12 @@ SENSORS = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         requires=CONF_FREEZER_DOOR,
         value=lambda m: _day(m, "freezer_openings"),
+    ),
+    FridgeSensorDescription(
+        key="openings_today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        requires=CONF_SHARED_DOOR,
+        value=lambda m: _day(m, "shared_openings"),
     ),
     FridgeSensorDescription(
         key="fridge_warming",

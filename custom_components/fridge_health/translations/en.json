@@ -12,12 +12,14 @@
           "fridge_temp": "Fridge temperature",
           "freezer_temp": "Freezer temperature",
           "fridge_door": "Fridge door contact",
-          "freezer_door": "Freezer door contact"
+          "freezer_door": "Freezer door contact",
+          "shared_door": "One contact for both doors"
         },
         "data_description": {
           "power": "Power of the plug the appliance is connected to.",
           "energy": "Meter of the same plug that only counts up. No daily meter.",
-          "room": "Sensor near the appliance."
+          "room": "Sensor near the appliance.",
+          "shared_door": "Only if a single contact reacts to both doors, for example in the gap between them. Then leave the other two door fields empty."
         }
       },
       "reconfigure": {
@@ -30,12 +32,14 @@
           "fridge_temp": "Fridge temperature",
           "freezer_temp": "Freezer temperature",
           "fridge_door": "Fridge door contact",
-          "freezer_door": "Freezer door contact"
+          "freezer_door": "Freezer door contact",
+          "shared_door": "One contact for both doors"
         },
         "data_description": {
           "power": "Power of the plug the appliance is connected to.",
           "energy": "Meter of the same plug that only counts up. No daily meter.",
-          "room": "Sensor near the appliance."
+          "room": "Sensor near the appliance.",
+          "shared_door": "Only if a single contact reacts to both doors, for example in the gap between them. Then leave the other two door fields empty."
         }
       }
     },
@@ -119,6 +123,9 @@
       },
       "freezer_openings_today": {
         "name": "Freezer door openings today"
+      },
+      "openings_today": {
+        "name": "Door openings today"
       },
       "fridge_warming": {
         "name": "Fridge warming"

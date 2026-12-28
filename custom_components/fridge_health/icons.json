@@ -34,6 +34,9 @@
       "freezer_openings_today": {
         "default": "mdi:door-open"
       },
+      "openings_today": {
+        "default": "mdi:door-open"
+      },
       "fridge_warming": {
         "default": "mdi:thermometer-chevron-up"
       },

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- New field for one contact that monitors both doors / Neues Feld für einen Kontakt, der beide Türen überwacht
+
 ## 0.2.2
 
 - Ignores impossible sensor values and unknown units / Ignoriert unmögliche Messwerte und unbekannte Einheiten

@@ -105,6 +105,19 @@ async def test_reconfigure(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     assert entry.state is ConfigEntryState.LOADED
 
 
+async def test_shared_door(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Test one contact for both doors."""
+    result = await entry.start_reconfigure_flow(hass)
+    data = {key: DATA[key] for key in DATA if key != "fridge_door"}
+    data["shared_door"] = "binary_sensor.fridge"
+    await hass.config_entries.flow.async_configure(result["flow_id"], data)
+    await hass.async_block_till_done()
+    for door in ("on", "off", "on", "off"):
+        set_states(hass, door=door)
+        await hass.async_block_till_done()
+    assert value(hass, "openings_today") == "2"
+
+
 async def test_options(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     """Test the limits."""
     result = await hass.config_entries.options.async_init(entry.entry_id)

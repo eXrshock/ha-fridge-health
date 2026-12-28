@@ -46,6 +46,7 @@ from .const import (
     CONF_NOTIFY,
     CONF_POWER,
     CONF_ROOM,
+    CONF_SHARED_DOOR,
     CONF_THRESHOLD,
     CONF_WARNING,
     DEFAULTS,
@@ -59,6 +60,7 @@ from .logic import (
     EVENT_WARMER,
     GOOD,
     NOTICE,
+    SHARED,
     WARNING,
     Assessment,
     Calculator,
@@ -79,6 +81,7 @@ SOURCES = (
     CONF_FREEZER_TEMP,
     CONF_FRIDGE_DOOR,
     CONF_FREEZER_DOOR,
+    CONF_SHARED_DOOR,
 )
 
 MESSAGES = {
@@ -293,6 +296,8 @@ class FridgeMonitor:
             self.calc.set_door("fridge", self._door(key), now)
         elif key == CONF_FREEZER_DOOR:
             self.calc.set_door("freezer", self._door(key), now)
+        elif key == CONF_SHARED_DOOR:
+            self.calc.set_door(SHARED, self._door(key), now)
         else:
             value = self._number(key, TemperatureConverter, UnitOfTemperature.CELSIUS)
             if key == CONF_ROOM:

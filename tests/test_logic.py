@@ -135,6 +135,36 @@ class LogicTest(unittest.TestCase):
         result = sim.run(9, on=80, off=120, openings=48)
         self.assertEqual(result.cause, logic.CAUSE_DOOR)
 
+    def test_shared_door(self):
+        sim = Simulation()
+        calc = sim.calc
+        now = sim.now
+        calc.advance(now)
+        calc.set_door("shared", False, now)
+        for minutes, temperature, opened in (
+            (0, 5, None),
+            (120, 6, 60),
+            (240, 6, None),
+        ):
+            start = now + timedelta(hours=4 * (minutes > 0) + 4 * (minutes > 120))
+            calc.set_compressor(True, start)
+            calc.set_compressor(False, start + timedelta(minutes=60))
+            calc.set_temperature("fridge", 5)
+            calc.set_temperature("freezer", -20)
+            calc.advance(start + timedelta(minutes=110))
+            if opened:
+                calc.set_door("shared", True, start + timedelta(minutes=120))
+                calc.set_door("shared", False, start + timedelta(minutes=121))
+            calc.set_temperature("fridge", temperature)
+            calc.set_temperature("freezer", -19)
+            calc.set_compressor(True, start + timedelta(minutes=170))
+        day = calc.day
+        self.assertEqual(day.shared_openings, 1)
+        # The pause with an open door is not measured for either compartment
+        self.assertEqual(len(day.fridge_rates), 2)
+        self.assertEqual(len(day.freezer_rates), 2)
+        self.assertEqual(day.close(86400)["openings"], 1)
+
     def test_slow_degradation_is_not_learned(self):
         sim = self.reference()
         for step in range(1, 13):

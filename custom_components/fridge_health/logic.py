@@ -75,6 +75,8 @@ EVENT_NEW_REFERENCE = "new_reference"
 type Values = dict[str, float | None]
 
 PARTS = ("fridge", "freezer")
+# One contact that cannot tell which of the two doors is open
+SHARED = "shared"
 CHANGES = ("kwh", "duty", "watts", "openings", "freezer_rate", "fridge_rate")
 METRICS = (
     *CHANGES,
@@ -115,6 +117,7 @@ class Day:
     starts: int = 0
     fridge_openings: int = 0
     freezer_openings: int = 0
+    shared_openings: int = 0
     defrosted: bool = False
     temp_sum: dict[str, float] = field(default_factory=dict)
     temp_s: dict[str, float] = field(default_factory=dict)
@@ -144,7 +147,9 @@ class Day:
             else None,
             "watts": round(self.kwh * 1000 / hours, 1) if hours else None,
             "starts": self.starts,
-            "openings": self.fridge_openings + self.freezer_openings,
+            "openings": self.fridge_openings
+            + self.freezer_openings
+            + self.shared_openings,
             "freezer_rate": mean(self.freezer_rates),
             "fridge_rate": mean(self.fridge_rates),
             **{
@@ -218,7 +223,7 @@ class Calculator:
         self.room: float | None = None
         self.temps: Values = {"fridge": None, "freezer": None}
         self.rates: Values = {"fridge": None, "freezer": None}
-        self._door_open: dict[str, bool | None] = {"fridge": None, "freezer": None}
+        self._door_open: dict[str, bool | None] = {}
         self._door_changed: dict[str, datetime] = {}
         self._last: datetime | None = None
         self._kwh: float | None = None
@@ -316,22 +321,27 @@ class Calculator:
 
     def set_door(self, part: str, is_open: bool | None, now: datetime) -> None:
         """Handle a new door state."""
-        previous, self._door_open[part] = self._door_open[part], is_open
+        previous, self._door_open[part] = self._door_open.get(part), is_open
         if is_open is None or is_open == previous:
             return
         self._door_changed[part] = now
         if is_open and previous is not None and self.day:
-            if part == "freezer":
+            if part == SHARED:
+                self.day.shared_openings += 1
+            elif part == "freezer":
                 self.day.freezer_openings += 1
             else:
                 self.day.fridge_openings += 1
 
     # Warming while the compressor is off -----------------------------------
     def _stayed_closed(self, part: str) -> bool:
-        if self._door_open[part]:
-            return False
-        changed = self._door_changed.get(part)
-        return not (changed and self._pause_since and changed >= self._pause_since)
+        for door in (part, SHARED):
+            if self._door_open.get(door):
+                return False
+            changed = self._door_changed.get(door)
+            if changed and self._pause_since and changed >= self._pause_since:
+                return False
+        return True
 
     def _measure_rates(self, now: datetime) -> None:
         if (

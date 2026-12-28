@@ -27,6 +27,7 @@ from .const import (
     CONF_NOTIFY,
     CONF_POWER,
     CONF_ROOM,
+    CONF_SHARED_DOOR,
     CONF_THRESHOLD,
     CONF_WARNING,
     DEFAULTS,
@@ -60,6 +61,7 @@ SOURCES = {
     probatio.Optional(CONF_FREEZER_TEMP): _sensor(SensorDeviceClass.TEMPERATURE),
     probatio.Optional(CONF_FRIDGE_DOOR): _DOOR,
     probatio.Optional(CONF_FREEZER_DOOR): _DOOR,
+    probatio.Optional(CONF_SHARED_DOOR): _DOOR,
 }
 
 
