@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.1
+
+**English**
+
+- Card: the door line is easier to read, with the state on the left and the openings and total time of the day on the right
+
+**Deutsch**
+
+- Karte: Die Türzeile ist übersichtlicher, links der Zustand, rechts Öffnungen und gesamte Offenzeit des Tages
+
 ## 0.8.0
 
 **English**

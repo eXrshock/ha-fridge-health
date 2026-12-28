@@ -44,9 +44,8 @@ const TEXTS = {
     door_long: "Door open too long",
     door_unknown: "Door unknown",
     door_closed: "Door closed",
-    openings: "opened {count} times today",
-    opening: "opened once today",
-    open_time: "{time} open",
+    openings: "opened {count}× today",
+    open_time: "open for {time} in total",
   },
   de: {
     description: "Zustand, Energie und Temperaturen eines Kühl- oder Gefriergeräts.",
@@ -83,9 +82,8 @@ const TEXTS = {
     door_long: "Tür zu lange offen",
     door_unknown: "Tür unbekannt",
     door_closed: "Tür zu",
-    openings: "heute {count} mal geöffnet",
-    opening: "heute 1 mal geöffnet",
-    open_time: "{time} offen",
+    openings: "heute {count}× geöffnet",
+    open_time: "insgesamt {time} offen",
   },
 };
 
@@ -175,6 +173,9 @@ const STYLE = `
   .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .alert .small, .small.alert { color: var(--alert); }
   .door { width: 100%; display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+  .door .now { flex: 1; font-size: 14px; color: var(--primary-text-color); }
+  .door .today { text-align: right; }
+  .door.alert .now { color: var(--alert); }
   .door ha-icon { flex: none; --mdc-icon-size: 16px; }
 `;
 
@@ -472,20 +473,18 @@ class FridgeHealthCard extends HTMLElement {
     else if (open) door = text.door_open;
     else if (is("off").length === ids.length) door = text.door_closed;
     const kind = long ? " alert" : door === text.door_unknown ? " missing" : "";
-    const parts = [door];
-    const count = ["openings_today", "fridge_openings_today", "freezer_openings_today"]
-      .map((key) => Number(states[key]?.state))
-      .filter(Number.isFinite)
-      .reduce((sum, value) => sum + value, 0);
-    if (count) {
-      parts.push(count === 1 ? text.opening : fill(text.openings, { count }));
-      if (isNumber(states.open_today?.state) && !long) {
-        parts.push(fill(text.open_time, { time: show(states.open_today) }));
-      }
-    }
+    const counts = ["openings_today", "fridge_openings_today", "freezer_openings_today"]
+      .filter((key) => isNumber(states[key]?.state))
+      .map((key) => Number(states[key].state));
+    const count = counts.reduce((sum, value) => sum + value, 0);
+    const openings = counts.length ? fill(text.openings, { count }) : EMPTY;
+    const time = isNumber(states.open_today?.state)
+      ? fill(text.open_time, { time: show(states.open_today) })
+      : EMPTY;
     return `<button class="door small${kind}" data-entity="${escape(open ?? ids[0])}">
       <ha-icon icon="${open || long ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon>
-      <span>${parts.join(", ")}</span>
+      <span class="now">${door}</span>
+      <span class="today">${openings}<br />${time}</span>
     </button>`;
   }
 }
