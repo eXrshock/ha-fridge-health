@@ -5,9 +5,9 @@
 **[English](#english) | [Deutsch](#deutsch)**
 
 > [!IMPORTANT]
-> **This project is entirely AI-generated.** All code, tests, translations, the icon and this documentation were written by an AI (Claude by Anthropic).
+> **This project is entirely AI-generated.** All code, tests, translations, images and this documentation were written by an AI (Claude by Anthropic).
 >
-> **Dieses Projekt ist vollständig KI-generiert.** Der gesamte Code, die Tests, die Übersetzungen, das Icon und diese Dokumentation stammen von einer KI (Claude von Anthropic).
+> **Dieses Projekt ist vollständig KI-generiert.** Der gesamte Code, die Tests, die Übersetzungen, die Bilder und diese Dokumentation stammen von einer KI (Claude von Anthropic).
 
 ---
 
@@ -16,6 +16,20 @@
 A Home Assistant integration that detects **slow degradation** of fridges and freezers, for example a leaking door seal, ice build-up or a dirty condenser.
 
 It only calculates with sensors you already have. It never switches anything, works locally and needs no cloud.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/eXrshock/ha-fridge-health/main/docs/images/card-en-dark.png">
+  <img src="https://raw.githubusercontent.com/eXrshock/ha-fridge-health/main/docs/images/card-en-light.png" alt="Dashboard card in four states: still learning, everything is fine, uses more energy, please check" width="720">
+</picture>
+
+*The included dashboard card with example values*
+
+**What you get**
+
+- An assessment of whether the appliance uses more energy than normal, corrected for the room temperature, with a possible cause
+- Messages on your phone if a door stays open, a compartment is too warm or a sensor fails
+- A dashboard card, plus sensors for your own automations
+- It learns by itself. A changed thermostat and defrosting are detected and cause no false alarm.
 
 ### How it works
 
@@ -97,9 +111,24 @@ The button *Learn again* discards everything learned and is only needed in speci
 
 ### Dashboard card
 
-The card comes with the integration, no extra resource is needed. Edit a dashboard, add a card, choose *Fridge Health* and then your appliance. After installing or updating, restart Home Assistant and reload the browser or app.
+The card comes with the integration, no extra resource is needed.
+
+1. After installing or updating, restart Home Assistant and wait until it has started completely.
+2. Reload the browser, or close the app completely and open it again.
+3. Edit a dashboard, add a card, open the tab *By card* and search for *fridge*.
+4. Choose *Fridge Health* and then your appliance.
+
+If the card is missing, the browser or app is still showing the old page. Reload it once more.
 
 It shows the condition, how much more or less energy the appliance uses than normal, temperatures, energy, compressor runtime and the door. Tap a value to see its history. Values without a sensor are left out.
+
+| Color | Meaning |
+|---|---|
+| Blue | Still learning |
+| Green | Everything is fine, or uses less than normal |
+| Yellow | Uses more energy, or a sensor is unavailable |
+| Red | Please check: uses much more energy, cools poorly, too warm or door open too long |
+| Gray | No comparison possible, room too warm or too cold |
 
 ```yaml
 type: custom:fridge-health-card
@@ -149,6 +178,20 @@ Use at your own risk. The software is provided without any warranty, and the aut
 Eine Home-Assistant-Integration, die **schleichenden Verschleiß** an Kühl- und Gefriergeräten erkennt, zum Beispiel eine undichte Türdichtung, Vereisung oder einen verschmutzten Kühlkörper.
 
 Sie rechnet nur mit Sensoren, die du schon hast. Sie schaltet nichts, arbeitet lokal und benötigt keine Cloud.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/eXrshock/ha-fridge-health/main/docs/images/card-de-dark.png">
+  <img src="https://raw.githubusercontent.com/eXrshock/ha-fridge-health/main/docs/images/card-de-light.png" alt="Dashboard-Karte in vier Zuständen: lernt noch, alles in Ordnung, benötigt mehr Energie, bitte prüfen" width="720">
+</picture>
+
+*Die mitgelieferte Dashboard-Karte mit Beispielwerten*
+
+**Was du bekommst**
+
+- Eine Bewertung, ob das Gerät mehr Energie benötigt als normal, bereinigt um die Raumtemperatur, mit möglicher Ursache
+- Meldungen aufs Handy, wenn eine Tür offen bleibt, ein Fach zu warm wird oder ein Sensor ausfällt
+- Eine Dashboard-Karte und Sensoren für eigene Automationen
+- Sie lernt von selbst. Ein verstellter Regler und Abtauen werden erkannt und lösen keinen Fehlalarm aus.
 
 ### So funktioniert es
 
@@ -230,9 +273,24 @@ Der Knopf *Neu lernen* verwirft alles Gelernte und ist nur in Sonderfällen nöt
 
 ### Dashboard-Karte
 
-Die Karte gehört zur Integration, eine zusätzliche Ressource ist nicht nötig. Dashboard bearbeiten, Karte hinzufügen, *Fridge Health* und dann das Gerät auswählen. Nach der Installation oder einem Update Home Assistant neu starten und Browser oder App neu laden.
+Die Karte gehört zur Integration, eine zusätzliche Ressource ist nicht nötig.
+
+1. Nach der Installation oder einem Update Home Assistant neu starten und warten, bis es vollständig gestartet ist.
+2. Den Browser neu laden oder die App ganz beenden und neu öffnen.
+3. Dashboard bearbeiten, Karte hinzufügen, den Reiter *Nach Karte* öffnen und nach *fridge* suchen.
+4. *Fridge Health* und dann das Gerät auswählen.
+
+Fehlt die Karte, zeigt der Browser oder die App noch die alte Seite. Dann noch einmal neu laden.
 
 Sie zeigt den Zustand, wie viel mehr oder weniger Energie das Gerät benötigt als normal, Temperaturen, Energie, Laufzeit des Kompressors und die Tür. Ein Tipp auf einen Wert öffnet seinen Verlauf. Werte ohne Sensor fallen weg.
+
+| Farbe | Bedeutung |
+|---|---|
+| Blau | Lernt noch |
+| Grün | Alles in Ordnung oder sparsamer als normal |
+| Gelb | Benötigt mehr Energie oder ein Sensor ist nicht verfügbar |
+| Rot | Bitte prüfen: benötigt viel mehr Energie, kühlt schlecht, zu warm oder Tür zu lange offen |
+| Grau | Kein Vergleich möglich, Raum zu warm oder zu kalt |
 
 ```yaml
 type: custom:fridge-health-card
