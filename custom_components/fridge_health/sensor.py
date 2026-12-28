@@ -50,7 +50,10 @@ def _day(monitor: FridgeMonitor, field: str) -> float | None:
 def _details(monitor: FridgeMonitor) -> dict[str, Any]:
     result = monitor.result
     return {
-        "reference_start": monitor.calc.reference_start,
+        "learning_since": monitor.calc.start,
+        "operating_point": monitor.calc.point,
+        "last_defrost": monitor.calc.last_defrost,
+        "last_event": monitor.calc.events[-1] if monitor.calc.events else None,
         "reference": _rounded(result.reference),
         "current": _rounded(result.current),
         "change_percent": result.change or None,

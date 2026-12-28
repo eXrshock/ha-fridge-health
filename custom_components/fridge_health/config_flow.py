@@ -18,24 +18,20 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
-    CONF_BOOST_HOURS,
     CONF_CORRECTION,
     CONF_ENERGY,
     CONF_FREEZER_DOOR,
     CONF_FREEZER_TEMP,
     CONF_FRIDGE_DOOR,
     CONF_FRIDGE_TEMP,
-    CONF_LEVEL,
     CONF_NOTICE,
     CONF_NOTIFY,
     CONF_POWER,
     CONF_ROOM,
     CONF_THRESHOLD,
     CONF_WARNING,
-    DEFAULT_LEVEL,
     DEFAULTS,
     DOMAIN,
-    LEVELS,
 )
 from .monitor import FridgeConfigEntry
 
@@ -88,7 +84,7 @@ class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for the name, the sensors and the thermostat level."""
+        """Ask for the name and the sensors."""
         if user_input is not None:
             self._async_abort_entries_match({CONF_POWER: user_input[CONF_POWER]})
             return self.async_create_entry(
@@ -101,13 +97,6 @@ class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_NAME, default=name): selector.TextSelector(),
                     **SOURCES,
-                    vol.Required(
-                        CONF_LEVEL, default=DEFAULT_LEVEL
-                    ): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=LEVELS, mode=selector.SelectSelectorMode.DROPDOWN
-                        )
-                    ),
                 }
             ),
         )
@@ -118,9 +107,7 @@ class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
         """Change the sensors without losing the reference."""
         entry = self._get_reconfigure_entry()
         if user_input is not None:
-            return self.async_update_reload_and_abort(
-                entry, data={CONF_LEVEL: entry.data[CONF_LEVEL], **user_input}
-            )
+            return self.async_update_reload_and_abort(entry, data=user_input)
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
@@ -168,7 +155,6 @@ class FridgeHealthOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_NOTICE): _number(5, 100, PERCENTAGE),
                 vol.Required(CONF_WARNING): _number(10, 200, PERCENTAGE),
                 vol.Required(CONF_THRESHOLD): _number(5, 500, "W"),
-                vol.Required(CONF_BOOST_HOURS): _number(1, 72, "h"),
                 vol.Required(CONF_CORRECTION): _number(0, 20, "%/K"),
             }
         )

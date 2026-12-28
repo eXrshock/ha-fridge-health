@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up appliance",
-        "description": "Choose the sensors of the appliance. Door contacts and inside temperatures are optional, but help to find the cause.",
+        "description": "Choose the sensors of the appliance. Inside temperatures and door contacts are optional. Without them, a changed thermostat, defrosting and the cause cannot be detected.",
         "data": {
           "name": "Name",
           "power": "Power sensor",
@@ -12,14 +12,12 @@
           "fridge_temp": "Fridge temperature",
           "freezer_temp": "Freezer temperature",
           "fridge_door": "Fridge door contact",
-          "freezer_door": "Freezer door contact",
-          "level": "Thermostat level"
+          "freezer_door": "Freezer door contact"
         },
         "data_description": {
           "power": "Power of the plug the appliance is connected to.",
           "energy": "Meter of the same plug that only counts up. No daily meter.",
-          "room": "Sensor near the appliance.",
-          "level": "Level that is currently set on the appliance."
+          "room": "Sensor near the appliance."
         }
       },
       "reconfigure": {
@@ -55,13 +53,11 @@
           "notice": "Notice from",
           "warning": "Warning from",
           "threshold": "Compressor is running above",
-          "boost_hours": "Length of fast cooling",
           "correction": "Correction per degree of room temperature"
         },
         "data_description": {
           "notify": "Phones that get a message on a notice or warning.",
           "notice": "Additional consumption compared to the reference.",
-          "boost_hours": "Fast cooling is turned off in Home Assistant after this time.",
           "correction": "How much more energy is expected per degree in a warmer room."
         }
       }
@@ -75,9 +71,9 @@
       "condition": {
         "name": "Condition",
         "state": {
-          "no_reference": "No reference",
-          "learning": "Learning",
+          "learning": "Collecting data",
           "good": "Good",
+          "better": "Better than reference",
           "notice": "Notice",
           "warning": "Warning",
           "room_out_of_range": "Room too warm or too cold"
@@ -90,7 +86,8 @@
           "door_opened_more": "Door is opened more often",
           "fridge_seal": "Fridge door seal",
           "freezer_seal": "Freezer door seal",
-          "ice_or_condenser": "Ice or dirty condenser"
+          "ice_or_condenser": "Ice or dirty condenser",
+          "poor_cooling": "Cools poorly"
         }
       },
       "extra_consumption": {
@@ -135,16 +132,6 @@
     "button": {
       "new_reference": {
         "name": "New reference"
-      }
-    },
-    "select": {
-      "level": {
-        "name": "Thermostat level"
-      }
-    },
-    "switch": {
-      "boost": {
-        "name": "Fast cooling"
       }
     }
   }

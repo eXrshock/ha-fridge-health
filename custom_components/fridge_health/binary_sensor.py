@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .entity import FridgeEntity
-from .logic import GOOD, NOTICE, WARNING
+from .logic import BETTER_THAN_REFERENCE, GOOD, NOTICE, WARNING
 from .monitor import FridgeConfigEntry, FridgeMonitor
 
 PARALLEL_UPDATES = 0
@@ -57,4 +57,4 @@ class ProblemSensor(FridgeEntity, BinarySensorEntity):
         condition = self.monitor.result.condition
         if condition in (NOTICE, WARNING):
             return True
-        return False if condition == GOOD else None
+        return False if condition in (GOOD, BETTER_THAN_REFERENCE) else None

@@ -18,16 +18,31 @@ It only calculates with sensors you already have. It never switches anything, wo
 ### How it works
 
 1. **Collect:** During the day it adds up consumption, compressor runtime, starts, door openings and room temperature. While the compressor is off, it measures how fast the inside warms up.
-2. **Learn:** After you press *New reference*, the first 14 valid days become a **fixed** reference. It is kept on purpose, so that slow wear is not learned as normal.
+2. **Learn:** The first 14 valid days become the reference. Learning starts by itself.
 3. **Compare:** Every night the last 7 valid days are compared with the reference and corrected for the room temperature.
 
-Each thermostat level has its own reference. Days with fast cooling, a changed level or missing data are skipped.
+By itself, the reference **only ever gets better, never worse**. Otherwise slow wear would be learned as normal.
+
+### What it detects by itself
+
+| Consumption and runtime | Inside | Meaning |
+|---|---|---|
+| rise | colder | Thermostat turned up. This setting gets its own reference. |
+| rise | same | Wear: notice or warning |
+| rise | warmer | Cools poorly: warning |
+| fall | warmer | Thermostat turned down. This setting gets its own reference. |
+| fall | same | Improved, for example defrosted. After 14 stable days this becomes the new reference. |
+
+- A changed thermostat is confirmed after 3 days. Small steps can go unnoticed.
+- Single days, for example with fast cooling, and days with missing data are skipped.
+- Defrosting is detected when the freezer rises above 0 °C. That day and the next are skipped.
+- A better reference is only used if fewer door openings, a warmer inside or a different room temperature do not explain the lower consumption.
 
 | Condition | Meaning |
 |---|---|
-| No reference | *New reference* has not been pressed yet |
-| Learning | Collecting data, about 3 weeks |
+| Collecting data | About 3 weeks, or 1 week after defrosting |
 | Good | Consumption is close to the reference |
+| Better than reference | 10 % or more below the reference |
 | Notice | 15 % or more above the reference |
 | Warning | 30 % or more above the reference |
 | Room too warm or too cold | Room differs by more than 3 °C from the reference, no assessment |
@@ -37,6 +52,7 @@ Each thermostat level has its own reference. Days with fast cooling, a changed l
 | Door is opened more often | 30 % more door openings |
 | Fridge or freezer door seal | That compartment warms up 25 % faster while the compressor is off |
 | Ice or dirty condenser | Higher consumption without one of the signs above |
+| Cools poorly | Longer runtime, but warmer inside |
 
 The possible cause is a hint, not a diagnosis.
 
@@ -45,7 +61,7 @@ The possible cause is a hint, not a diagnosis.
 - Home Assistant 2026.3 or newer
 - A plug that measures power (W) and energy (kWh, a meter that only counts up)
 - A temperature sensor in the room
-- Optional: temperature sensors and door contacts for fridge and freezer. They are needed to detect seals and door openings.
+- Recommended: temperature sensors in the fridge and freezer and a door contact. Without them, a changed thermostat, defrosting, a better reference and the cause cannot be detected.
 
 The compressor must switch on and off. Appliances with an inverter compressor that runs almost all the time are not a good fit.
 
@@ -58,10 +74,10 @@ The compressor must switch on and off. Appliances with an inverter compressor th
 ### Getting started
 
 1. Defrost the freezer, clean the condenser and check the door seals. The reference should show the appliance in good condition.
-2. Wait until it is cold again and press *New reference*.
-3. When you change the thermostat or start fast cooling, also set it in Home Assistant.
+2. Set up the integration. It learns by itself.
+3. Choose the phones for notifications in the options.
 
-Press *New reference* again after a repair. Limits, phone notifications and the power threshold of the compressor can be changed in the options.
+The button *New reference* discards everything learned and is only needed in special cases, for example for a new appliance or a new location. Limits and the power threshold of the compressor can be changed in the options.
 
 ### Disclaimer
 
@@ -84,16 +100,31 @@ Sie rechnet nur mit Sensoren, die du schon hast. Sie schaltet nichts, arbeitet l
 ### So funktioniert es
 
 1. **Sammeln:** Tagsüber werden Verbrauch, Laufzeit des Kompressors, Starts, Türöffnungen und Raumtemperatur erfasst. Steht der Kompressor, wird gemessen, wie schnell es innen warm wird.
-2. **Lernen:** Nach dem Druck auf *Neue Referenz* werden die ersten 14 gültigen Tage zur **festen** Referenz. Sie bleibt absichtlich unverändert, damit schleichender Verschleiß nicht als normal gelernt wird.
+2. **Lernen:** Die ersten 14 gültigen Tage werden zur Referenz. Das Lernen startet von selbst.
 3. **Vergleichen:** Jede Nacht werden die letzten 7 gültigen Tage mit der Referenz verglichen. Die Raumtemperatur wird dabei herausgerechnet.
 
-Jede Reglerstufe hat ihre eigene Referenz. Tage mit Schnellkühlen, geänderter Stufe oder fehlenden Daten zählen nicht.
+Von selbst wird die Referenz **nur besser, nie schlechter**. Sonst würde schleichender Verschleiß als normal gelernt.
+
+### Was sie selbst erkennt
+
+| Verbrauch und Laufzeit | Innen | Bedeutung |
+|---|---|---|
+| steigen | kälter | Regler höher gestellt. Diese Einstellung bekommt eine eigene Referenz. |
+| steigen | gleich | Verschleiß: Hinweis oder Warnung |
+| steigen | wärmer | Kühlt schlecht: Warnung |
+| sinken | wärmer | Regler niedriger gestellt. Diese Einstellung bekommt eine eigene Referenz. |
+| sinken | gleich | Besser geworden, zum Beispiel abgetaut. Nach 14 stabilen Tagen wird das die neue Referenz. |
+
+- Ein verstellter Regler gilt nach 3 Tagen als sicher. Kleine Schritte können unbemerkt bleiben.
+- Einzelne Tage, zum Beispiel mit Schnellkühlen, und Tage mit fehlenden Daten zählen nicht.
+- Abtauen wird erkannt, wenn das Eisfach über 0 °C steigt. Dieser und der nächste Tag zählen nicht.
+- Eine bessere Referenz gilt nur, wenn weniger Türöffnungen, höhere Innentemperaturen oder eine andere Raumtemperatur den geringeren Verbrauch nicht erklären.
 
 | Zustand | Bedeutung |
 |---|---|
-| Keine Referenz | *Neue Referenz* wurde noch nicht gedrückt |
-| Lernt | Daten werden gesammelt, etwa 3 Wochen |
+| Sammelt Daten | Etwa 3 Wochen, nach dem Abtauen 1 Woche |
 | Gut | Verbrauch liegt nahe an der Referenz |
+| Besser als Referenz | Mindestens 10 % unter der Referenz |
 | Hinweis | Mindestens 15 % über der Referenz |
 | Warnung | Mindestens 30 % über der Referenz |
 | Raum zu warm oder zu kalt | Raum weicht um mehr als 3 °C von der Referenz ab, keine Bewertung |
@@ -103,6 +134,7 @@ Jede Reglerstufe hat ihre eigene Referenz. Tage mit Schnellkühlen, geänderter 
 | Tür wird öfter geöffnet | 30 % mehr Türöffnungen |
 | Dichtung Kühlfach oder Eisfach | Das Fach wird in den Laufpausen 25 % schneller warm |
 | Eis oder Kühlkörper verschmutzt | Mehrverbrauch ohne eines der Anzeichen darüber |
+| Kühlt schlecht | Längere Laufzeit, aber innen wärmer |
 
 Der Verdacht ist ein Hinweis, keine Diagnose.
 
@@ -111,7 +143,7 @@ Der Verdacht ist ein Hinweis, keine Diagnose.
 - Home Assistant 2026.3 oder neuer
 - Eine Steckdose, die Leistung (W) und Energie (kWh, fortlaufender Zähler) misst
 - Ein Temperatursensor im Raum
-- Optional: Temperatursensoren und Türkontakte für Kühlfach und Eisfach. Ohne sie lassen sich Dichtungen und Türöffnungen nicht erkennen.
+- Empfohlen: Temperatursensoren in Kühlfach und Eisfach und ein Türkontakt. Ohne sie lassen sich ein verstellter Regler, das Abtauen, eine bessere Referenz und die Ursache nicht erkennen.
 
 Der Kompressor muss sich ein- und ausschalten. Für Geräte mit Inverter-Kompressor, der fast ständig läuft, ist die Integration nicht gut geeignet.
 
@@ -124,10 +156,10 @@ Der Kompressor muss sich ein- und ausschalten. Für Geräte mit Inverter-Kompres
 ### Erste Schritte
 
 1. Eisfach abtauen, Kühlkörper reinigen und Türdichtungen prüfen. Die Referenz soll das Gerät in gutem Zustand zeigen.
-2. Warten, bis es wieder kalt ist, dann *Neue Referenz* drücken.
-3. Wer am Regler dreht oder Schnellkühlen startet, stellt das auch in Home Assistant ein.
+2. Integration einrichten. Sie lernt von selbst.
+3. In den Optionen die Handys für Benachrichtigungen auswählen.
 
-Nach einer Reparatur *Neue Referenz* erneut drücken. Grenzwerte, Benachrichtigungen aufs Handy und die Leistungsschwelle des Kompressors lassen sich in den Optionen ändern.
+Der Knopf *Neue Referenz* verwirft alles Gelernte und ist nur in Sonderfällen nötig, zum Beispiel bei einem neuen Gerät oder Standort. Grenzwerte und die Leistungsschwelle des Kompressors lassen sich in den Optionen ändern.
 
 ### Haftungsausschluss
 

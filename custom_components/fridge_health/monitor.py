@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime
 import logging
 
 from homeassistant.config_entries import ConfigEntry
@@ -32,14 +32,12 @@ from homeassistant.util.unit_conversion import (
 )
 
 from .const import (
-    CONF_BOOST_HOURS,
     CONF_CORRECTION,
     CONF_ENERGY,
     CONF_FREEZER_DOOR,
     CONF_FREEZER_TEMP,
     CONF_FRIDGE_DOOR,
     CONF_FRIDGE_TEMP,
-    CONF_LEVEL,
     CONF_NOTICE,
     CONF_NOTIFY,
     CONF_POWER,
@@ -49,11 +47,22 @@ from .const import (
     DEFAULTS,
     DOMAIN,
 )
-from .logic import GOOD, NOTICE, WARNING, Assessment, Calculator
+from .logic import (
+    BETTER_THAN_REFERENCE,
+    EVENT_COLDER,
+    EVENT_IMPROVED,
+    EVENT_POOR_COOLING,
+    EVENT_WARMER,
+    GOOD,
+    NOTICE,
+    WARNING,
+    Assessment,
+    Calculator,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-STORAGE_VERSION = 1
+STORAGE_VERSION = 2
 SAVE_EVERY_MINUTES = 5
 
 SOURCES = (
@@ -75,6 +84,15 @@ MESSAGES = {
         "fridge_seal": "check the fridge door seal",
         "freezer_seal": "check the freezer door seal",
         "ice_or_condenser": "ice in the freezer or a dirty condenser",
+        "info": "Info",
+        "poor_cooling": "The compressor runs longer, but it gets warmer inside. "
+        "Please check the appliance and the food.",
+        EVENT_COLDER: "It is now about {change} °C colder inside. Was the thermostat "
+        "turned up? A separate reference is used for this setting.",
+        EVENT_WARMER: "It is now about {change} °C warmer inside. Was the thermostat "
+        "turned down? If not, please check the appliance.",
+        EVENT_IMPROVED: "Uses {change} % less energy than before. This is the new "
+        "reference.",
     },
     "de": {
         NOTICE: "Hinweis",
@@ -84,6 +102,15 @@ MESSAGES = {
         "fridge_seal": "Dichtung am Kühlfach prüfen",
         "freezer_seal": "Dichtung am Eisfach prüfen",
         "ice_or_condenser": "Eis im Eisfach oder Kühlkörper verschmutzt",
+        "info": "Info",
+        "poor_cooling": "Der Kompressor läuft länger, trotzdem wird es innen wärmer. "
+        "Bitte Gerät und Lebensmittel prüfen.",
+        EVENT_COLDER: "Innen ist es jetzt etwa {change} °C kälter. Wurde der Regler "
+        "höher gestellt? Für diese Einstellung gilt eine eigene Referenz.",
+        EVENT_WARMER: "Innen ist es jetzt etwa {change} °C wärmer. Wurde der Regler "
+        "niedriger gestellt? Falls nicht, bitte das Gerät prüfen.",
+        EVENT_IMPROVED: "Braucht {change} % weniger Strom als bisher. Das ist ab "
+        "jetzt die neue Referenz.",
     },
 }
 
@@ -92,7 +119,17 @@ type FridgeConfigEntry = ConfigEntry[FridgeMonitor]
 
 def get_store(hass: HomeAssistant, entry_id: str) -> Store:
     """Return the storage of a config entry."""
-    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
+    return FridgeStore(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
+
+
+class FridgeStore(Store):
+    """Storage of one appliance."""
+
+    async def _async_migrate_func(
+        self, old_major_version: int, old_minor_version: int, old_data: dict
+    ) -> dict:
+        """Start again, because version 1 did not store inside temperatures."""
+        return {}
 
 
 class FridgeMonitor:
@@ -104,7 +141,6 @@ class FridgeMonitor:
         self.entry = entry
         self.options = {**DEFAULTS, **entry.options}
         self.calc = Calculator(
-            entry.data[CONF_LEVEL],
             notice=self.options[CONF_NOTICE],
             warning=self.options[CONF_WARNING],
             correction=self.options[CONF_CORRECTION],
@@ -211,75 +247,76 @@ class FridgeMonitor:
             value = self._number(key, TemperatureConverter, UnitOfTemperature.CELSIUS)
             if key == CONF_ROOM:
                 self.calc.room = value
-            elif key == CONF_FRIDGE_TEMP:
-                self.calc.temps["fridge"] = value
             else:
-                self.calc.temps["freezer"] = value
+                part = "fridge" if key == CONF_FRIDGE_TEMP else "freezer"
+                self.calc.set_temperature(part, value)
 
     # Assessment ------------------------------------------------------------
     @callback
     def _assess(self) -> None:
-        self.result = self.calc.assess()
-        condition = self.result.condition
+        self.result = result = self.calc.assess()
+        texts = MESSAGES.get(self.hass.config.language[:2], MESSAGES["en"])
+        for event in self.calc.new_events:
+            if event["type"] in (EVENT_COLDER, EVENT_WARMER, EVENT_IMPROVED):
+                message = texts[event["type"]].format(
+                    change=round(abs(event["change"]))
+                )
+                self._notify("info", texts["info"], message, "#1E88E5", "mdi:fridge")
+        self.calc.new_events.clear()
+
+        condition = result.condition
         if condition in (NOTICE, WARNING):
             # Notify when it starts and when a notice becomes a warning
             if condition != self._notified and self._notified != WARNING:
-                self.hass.async_create_task(self._async_notify(self.result))
+                if result.cause == EVENT_POOR_COOLING:
+                    message = texts[result.cause]
+                else:
+                    message = texts["text"].format(
+                        extra=round(result.extra_consumption or 0),
+                        cause=texts[result.cause],
+                    )
+                self._notify(
+                    "condition",
+                    texts[condition],
+                    message,
+                    "#D32F2F" if condition == WARNING else "#F9A825",
+                    "mdi:fridge-alert",
+                )
             self._notified = condition
-        elif condition == GOOD:
+        elif condition in (GOOD, BETTER_THAN_REFERENCE):
             self._notified = GOOD
         self.async_save()
 
-    async def _async_notify(self, result: Assessment) -> None:
-        texts = MESSAGES.get(self.hass.config.language[:2], MESSAGES["en"])
+    @callback
+    def _notify(self, tag: str, title: str, message: str, color: str, icon: str) -> None:
         for service in self.options[CONF_NOTIFY]:
             if not self.hass.services.has_service("notify", service):
                 _LOGGER.warning("Notify action notify.%s does not exist", service)
                 continue
-            await self.hass.services.async_call(
-                "notify",
-                service,
-                {
-                    "title": f"{self.entry.title}: {texts[result.condition]}",
-                    "message": texts["text"].format(
-                        extra=round(result.extra_consumption or 0),
-                        cause=texts[result.cause],
-                    ),
-                    "data": {
-                        "tag": f"{DOMAIN}_{self.entry.entry_id}",
-                        "color": "#D32F2F"
-                        if result.condition == WARNING
-                        else "#F9A825",
-                        "notification_icon": "mdi:fridge-alert",
+            self.hass.async_create_task(
+                self.hass.services.async_call(
+                    "notify",
+                    service,
+                    {
+                        "title": f"{self.entry.title}: {title}",
+                        "message": message,
+                        "data": {
+                            "tag": f"{DOMAIN}_{self.entry.entry_id}_{tag}",
+                            "color": color,
+                            "notification_icon": icon,
+                        },
                     },
-                },
+                )
             )
 
     # Controls --------------------------------------------------------------
-    @callback
-    def async_set_level(self, level: str) -> None:
-        """Change the thermostat level."""
-        self.calc.advance(dt_util.now())
-        self.calc.set_level(level)
-        self._changed()
-
-    @callback
-    def async_set_boost(self, active: bool) -> None:
-        """Start or stop fast cooling."""
-        now = dt_util.now()
-        self.calc.advance(now)
-        hours = self.options[CONF_BOOST_HOURS]
-        self.calc.set_boost(
-            dt_util.utcnow() + timedelta(hours=hours) if active else None
-        )
-        self._changed()
-
     @callback
     def async_new_reference(self) -> None:
         """Start learning a new reference."""
         now = dt_util.now()
         self.calc.advance(now)
         self.calc.new_reference(now)
+        self.calc.new_events.clear()
         self._notified = GOOD
         self._changed()
 

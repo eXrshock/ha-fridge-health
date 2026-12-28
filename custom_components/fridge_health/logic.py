@@ -1,14 +1,18 @@
 """Calculation logic, independent of Home Assistant.
 
-A day is summed up continuously (Day) and stored as a record at midnight. The
-assessment compares the latest valid days with a fixed reference that was
-learned at the same thermostat level.
+A day is summed up continuously (Day) and stored as a record at midnight.
+
+The coldest temperatures of a day show at which thermostat setting the appliance
+runs. This is called an operating point. Each operating point has its own
+reference, with which the latest valid days are compared. By itself, a reference
+only ever gets better, so that slow wear is never learned as normal.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
+from statistics import median
 from typing import Any
 
 REFERENCE_DAYS = 14
@@ -19,23 +23,63 @@ MAX_GAP = 3600
 PAUSE_SETTLE = 45 * 60
 PAUSE_MIN_LENGTH = 30 * 60
 MAX_RECORDS = 800
+MAX_EVENTS = 50
+POINT_SHIFT = 2.0
+POINT_CONFIRM_DAYS = 3
+POOR_COOLING_DUTY = 1.1
+BETTER = 10
+BETTER_ROOM_DIFFERENCE = 2.0
+BETTER_MIN_OPENINGS = -25
+BETTER_MAX_WARMER = 1.0
+DEFROST_TEMPERATURE = 0.0
 
-NO_REFERENCE = "no_reference"
 LEARNING = "learning"
 GOOD = "good"
+BETTER_THAN_REFERENCE = "better"
 NOTICE = "notice"
 WARNING = "warning"
 ROOM_OUT_OF_RANGE = "room_out_of_range"
-CONDITIONS = [NO_REFERENCE, LEARNING, GOOD, NOTICE, WARNING, ROOM_OUT_OF_RANGE]
+CONDITIONS = [
+    LEARNING,
+    GOOD,
+    BETTER_THAN_REFERENCE,
+    NOTICE,
+    WARNING,
+    ROOM_OUT_OF_RANGE,
+]
 
 CAUSE_NONE = "none"
 CAUSE_DOOR = "door_opened_more"
 CAUSE_FRIDGE_SEAL = "fridge_seal"
 CAUSE_FREEZER_SEAL = "freezer_seal"
 CAUSE_ICE = "ice_or_condenser"
-CAUSES = [CAUSE_NONE, CAUSE_DOOR, CAUSE_FRIDGE_SEAL, CAUSE_FREEZER_SEAL, CAUSE_ICE]
+CAUSE_POOR_COOLING = "poor_cooling"
+CAUSES = [
+    CAUSE_NONE,
+    CAUSE_DOOR,
+    CAUSE_FRIDGE_SEAL,
+    CAUSE_FREEZER_SEAL,
+    CAUSE_ICE,
+    CAUSE_POOR_COOLING,
+]
 
-METRICS = ("kwh", "room", "duty", "watts", "openings", "freezer_rate", "fridge_rate")
+EVENT_COLDER = "setting_colder"
+EVENT_WARMER = "setting_warmer"
+EVENT_DEFROSTED = "defrosted"
+EVENT_IMPROVED = "reference_improved"
+EVENT_POOR_COOLING = "poor_cooling"
+EVENT_NEW_REFERENCE = "new_reference"
+
+PARTS = ("fridge", "freezer")
+CHANGES = ("kwh", "duty", "watts", "openings", "freezer_rate", "fridge_rate")
+METRICS = (
+    *CHANGES,
+    "room",
+    "fridge_mean",
+    "fridge_min",
+    "freezer_mean",
+    "freezer_min",
+)
 
 
 def mean(values: list[float | None]) -> float | None:
@@ -67,8 +111,10 @@ class Day:
     starts: int = 0
     fridge_openings: int = 0
     freezer_openings: int = 0
-    levels: list[str] = field(default_factory=list)
-    boost: bool = False
+    defrosted: bool = False
+    temp_sum: dict[str, float] = field(default_factory=dict)
+    temp_s: dict[str, float] = field(default_factory=dict)
+    temp_min: dict[str, float] = field(default_factory=dict)
     freezer_rates: list[float] = field(default_factory=list)
     fridge_rates: list[float] = field(default_factory=list)
 
@@ -80,14 +126,13 @@ class Day:
             and self.room_s >= MIN_COVERAGE * length_s
             and self.running_s > 0
             and self.kwh > 0
-            and not self.boost
-            and len(self.levels) == 1
+            and not self.defrosted
         )
         return {
             "date": self.date,
             "valid": valid,
-            "level": self.levels[0] if len(self.levels) == 1 else None,
-            "boost": self.boost,
+            "point": None,
+            "defrosted": self.defrosted,
             "kwh": round(self.kwh, 4),
             "room": round(self.room_sum / self.room_s, 2) if self.room_s else None,
             "duty": round(self.running_s / self.known_s * 100, 2)
@@ -98,6 +143,13 @@ class Day:
             "openings": self.fridge_openings + self.freezer_openings,
             "freezer_rate": mean(self.freezer_rates),
             "fridge_rate": mean(self.fridge_rates),
+            **{
+                f"{part}_mean": round(self.temp_sum[part] / self.temp_s[part], 2)
+                if self.temp_s.get(part)
+                else None
+                for part in PARTS
+            },
+            **{f"{part}_min": self.temp_min.get(part) for part in PARTS},
         }
 
 
@@ -105,7 +157,7 @@ class Day:
 class Assessment:
     """Result of the comparison with the reference."""
 
-    condition: str = NO_REFERENCE
+    condition: str = LEARNING
     cause: str = CAUSE_NONE
     extra_consumption: float | None = None
     days: int = 0
@@ -123,26 +175,40 @@ def _summary(days: list[dict[str, Any]]) -> dict[str, float | None]:
     return {metric: mean([day.get(metric) for day in days]) for metric in METRICS}
 
 
+def _changes(
+    current: dict[str, float | None], ref: dict[str, float | None]
+) -> dict[str, int | None]:
+    return {
+        metric: round((current[metric] / ref[metric] - 1) * 100)
+        if ref[metric] and ref[metric] > 0 and current[metric] is not None
+        else None
+        for metric in CHANGES
+    }
+
+
 class Calculator:
     """Collects daily values and assesses them."""
 
     def __init__(
         self,
-        level: str,
         *,
         notice: float = 15,
         warning: float = 30,
         correction: float = 9,
     ) -> None:
         """Initialize the calculator."""
-        self.level = level
         self.notice = notice
         self.warning = warning
         self.correction = correction / 100
         self.records: list[dict[str, Any]] = []
         self.references: dict[str, dict[str, Any]] = {}
-        self.reference_start: str | None = None
-        self.boost_until: datetime | None = None
+        self.start: str | None = None
+        self.point = "1"
+        self.last_defrost: str | None = None
+        self.poor_cooling = False
+        self.events: list[dict[str, Any]] = []
+        self.new_events: list[dict[str, Any]] = []
+        self._pending: list[dict[str, Any]] = []
         self.day: Day | None = None
 
         self.compressor: bool | None = None
@@ -162,15 +228,15 @@ class Calculator:
         """Account for the time until now. Return True if a day was closed."""
         closed = False
         today = now.date()
+        if self.start is None:
+            self.start = today.isoformat()
         if self.day is None:
             self.day = Day(today.isoformat())
         elif self.day.date < today.isoformat():
             start = date.fromisoformat(self.day.date)
             end = midnight(start + timedelta(days=1), now)
             self._account(end)
-            self.records.append(self.day.close(elapsed(midnight(start, now), end)))
-            self.records = self.records[-MAX_RECORDS:]
-            self._freeze_reference()
+            self.add_record(self.day.close(elapsed(midnight(start, now), end)))
             self.day = Day(today.isoformat())
             if end.date() < today:
                 # Home Assistant was off for more than a day
@@ -189,10 +255,6 @@ class Calculator:
         day = self.day
         assert day is not None
         since, self._last = self._last, until
-        if self.boost_active(since or until):
-            day.boost = True
-        if self.level not in day.levels:
-            day.levels.append(self.level)
         if since is None:
             return
         seconds = elapsed(since, until)
@@ -205,6 +267,10 @@ class Calculator:
         if self.room is not None:
             day.room_s += seconds
             day.room_sum += self.room * seconds
+        for part in PARTS:
+            if (value := self.temps[part]) is not None:
+                day.temp_s[part] = day.temp_s.get(part, 0) + seconds
+                day.temp_sum[part] = day.temp_sum.get(part, 0) + value * seconds
 
     # Inputs ----------------------------------------------------------------
     def set_compressor(self, running: bool | None, now: datetime) -> None:
@@ -235,6 +301,15 @@ class Calculator:
             self.day.kwh += kwh - self._kwh
         self._kwh = kwh
         self._kwh_lost = None
+
+    def set_temperature(self, part: str, value: float | None) -> None:
+        """Handle a new inside temperature."""
+        self.temps[part] = value
+        if value is None or self.day is None:
+            return
+        self.day.temp_min[part] = min(value, self.day.temp_min.get(part, value))
+        if part == "freezer" and value > DEFROST_TEMPERATURE:
+            self.day.defrosted = True
 
     def set_door(self, part: str, is_open: bool | None, now: datetime) -> None:
         """Handle a new door state."""
@@ -273,86 +348,236 @@ class Calculator:
             self.rates[part] = round((new - old) / hours, 2)
             rates.append(self.rates[part])
 
-    # Controls --------------------------------------------------------------
-    def boost_active(self, now: datetime) -> bool:
-        """Return if fast cooling is active."""
-        return self.boost_until is not None and now < self.boost_until
-
-    def set_boost(self, until: datetime | None) -> None:
-        """Start or stop fast cooling. The current day is not assessed."""
-        self.boost_until = until
-        if until and self.day:
-            self.day.boost = True
-
-    def set_level(self, level: str) -> None:
-        """Change the thermostat level. The current day is not assessed."""
-        self.level = level
-        if self.day and level not in self.day.levels:
-            self.day.levels.append(level)
+    # Events and controls ---------------------------------------------------
+    def _event(self, kind: str, day: str, **details: Any) -> None:
+        event = {"type": kind, "date": day, **details}
+        self.events = [*self.events, event][-MAX_EVENTS:]
+        self.new_events.append(event)
 
     def new_reference(self, now: datetime) -> None:
         """Discard all references and start learning tomorrow."""
-        self.reference_start = now.date().isoformat()
+        self.start = now.date().isoformat()
         self.references = {}
+        self.point = "1"
+        self.poor_cooling = False
+        self._pending = []
+        for record in self.records:
+            record["point"] = None
+        self._event(EVENT_NEW_REFERENCE, self.start)
+
+    # Operating points ------------------------------------------------------
+    def add_record(self, record: dict[str, Any]) -> None:
+        """Store a finished day and find out to which operating point it belongs."""
+        self.records = [*self.records, record][-MAX_RECORDS:]
+        if record["defrosted"]:
+            if not self._after_defrost(record["date"]):
+                self._event(EVENT_DEFROSTED, record["date"])
+            self.last_defrost = record["date"]
+            self._pending = []
+            return
+        if self._after_defrost(record["date"]):
+            # Still cooling down
+            record["valid"] = False
+        if not record["valid"] or self.start is None or record["date"] <= self.start:
+            return
+        self._classify(record)
+        self._freeze_reference()
+        self._improve_reference(record["date"])
+
+    def _after_defrost(self, day: str) -> bool:
+        return self.last_defrost is not None and (
+            date.fromisoformat(day) - date.fromisoformat(self.last_defrost)
+        ) <= timedelta(days=1)
+
+    def _days(self, point: str) -> list[dict[str, Any]]:
+        return [day for day in self.records if day["valid"] and day["point"] == point]
+
+    def _center(self, point: str) -> dict[str, float | None] | None:
+        if entry := self.references.get(point):
+            return entry["values"]
+        days = self._days(point)
+        return _summary(days) if len(days) >= POINT_CONFIRM_DAYS else None
+
+    @staticmethod
+    def _shift(
+        record: dict[str, Any], center: dict[str, float | None]
+    ) -> float:
+        """Return how much colder (negative) or warmer the inside has become."""
+        shifts = [
+            record[key] - center[key]
+            for key in ("fridge_min", "freezer_min")
+            if record[key] is not None and center[key] is not None
+        ]
+        if not shifts:
+            return 0
+        if len(shifts) == 2 and (
+            shifts[0] * shifts[1] <= 0 or min(abs(shift) for shift in shifts) < 1
+        ):
+            # A changed setting affects both compartments
+            return 0
+        return sum(shifts) / len(shifts)
+
+    def _expected(self, value: float, room: float, center: dict[str, Any]) -> float:
+        difference = max(-5, min(5, room - center["room"]))
+        return value * (1 + self.correction * difference)
+
+    def _classify(self, record: dict[str, Any]) -> None:
+        center = self._center(self.point)
+        shift = self._shift(record, center) if center else 0
+        # A hot room can also make the inside warmer
+        hot = center and record["room"] - center["room"] > MAX_ROOM_DIFFERENCE
+        if abs(shift) < POINT_SHIFT or (shift > 0 and hot):
+            # Single days, such as fast cooling, belong to no operating point
+            self._pending = []
+            self.poor_cooling = False
+            record["point"] = self.point
+            return
+        if self._pending and (self._shift(self._pending[-1], center) > 0) != (
+            shift > 0
+        ):
+            self._pending = []
+        self._pending = [*self._pending, record][-POINT_CONFIRM_DAYS:]
+        if len(self._pending) < POINT_CONFIRM_DAYS:
+            return
+
+        duty = mean(
+            [
+                day["duty"] / self._expected(center["duty"], day["room"], center)
+                for day in self._pending
+            ]
+        )
+        if shift > 0 and duty >= POOR_COOLING_DUTY:
+            # Runs longer, but gets warmer: this is not the thermostat
+            if not self.poor_cooling:
+                self._event(EVENT_POOR_COOLING, record["date"], change=round(shift, 1))
+            self.poor_cooling = True
+            for day in self._pending:
+                day["point"] = self.point
+            return
+
+        average = _summary(self._pending)
+        change = self._shift(average, center) or shift
+        known = {
+            point: abs(self._shift(average, other))
+            for point in {day["point"] for day in self.records if day["point"]}
+            if point != self.point and (other := self._center(point))
+        }
+        if known and min(known.values()) < POINT_SHIFT:
+            self.point = min(known, key=known.__getitem__)
+        else:
+            used = [int(day["point"]) for day in self.records if day["point"]]
+            self.point = str(max(used) + 1)
+        for day in self._pending:
+            day["point"] = self.point
+        self._pending = []
+        self.poor_cooling = False
+        self._event(
+            EVENT_COLDER if change < 0 else EVENT_WARMER,
+            record["date"],
+            change=round(change, 1),
+        )
+
+    # Reference -------------------------------------------------------------
+    def _freeze_reference(self) -> None:
+        if self.point in self.references:
+            return
+        days = [
+            day
+            for day in self._days(self.point)
+            # Days with ice are no good reference
+            if self.last_defrost is None or day["date"] > self.last_defrost
+        ]
+        if len(days) >= REFERENCE_DAYS:
+            self._set_reference(days[:REFERENCE_DAYS])
+
+    def _set_reference(self, days: list[dict[str, Any]]) -> None:
+        self.references[self.point] = {
+            "until": days[-1]["date"],
+            "values": _summary(days),
+        }
+
+    def _recent(self, count: int) -> list[dict[str, Any]]:
+        entry = self.references[self.point]
+        start = max(entry["until"], self.last_defrost or "")
+        return [day for day in self._days(self.point) if day["date"] > start][-count:]
+
+    def _extra(self, days: list[dict[str, Any]], ref: dict[str, Any]) -> float:
+        ratios = [
+            day["kwh"] / self._expected(ref["kwh"], day["room"], ref) - 1
+            for day in days
+        ]
+        # The median ignores single unusual days
+        return round(median(ratios) * 100, 1)
+
+    def _improve_reference(self, today: str) -> None:
+        """Use a better reference if nothing else explains the lower consumption."""
+        if self.point not in self.references:
+            return
+        days = self._recent(REFERENCE_DAYS)
+        ref = self.references[self.point]["values"]
+        if len(days) < REFERENCE_DAYS:
+            return
+        extra = self._extra(days, ref)
+        # The room correction is only an estimate, so stay close to the reference
+        if any(abs(day["room"] - ref["room"]) > BETTER_ROOM_DIFFERENCE for day in days):
+            return
+        if any(
+            self._extra(week, ref) > -BETTER
+            for week in (days[:COMPARE_DAYS], days[COMPARE_DAYS:])
+        ):
+            return
+        current = _summary(days)
+        openings = _changes(current, ref)["openings"]
+        warmer = [
+            current[key] - ref[key]
+            for key in ("fridge_mean", "freezer_mean")
+            if current[key] is not None and ref[key] is not None
+        ]
+        if (
+            openings is None
+            or openings < BETTER_MIN_OPENINGS
+            or not warmer
+            or max(warmer) > BETTER_MAX_WARMER
+        ):
+            return
+        self._set_reference(days)
+        self._event(EVENT_IMPROVED, today, change=extra)
 
     # Assessment ------------------------------------------------------------
-    def _valid_days(self) -> list[dict[str, Any]]:
-        if self.reference_start is None:
-            return []
-        return [
-            day
-            for day in self.records
-            if day["valid"]
-            and day["level"] == self.level
-            and day["date"] > self.reference_start
-        ]
-
-    def _freeze_reference(self) -> None:
-        if self.level in self.references:
-            return
-        days = self._valid_days()
-        if len(days) >= REFERENCE_DAYS:
-            days = days[:REFERENCE_DAYS]
-            self.references[self.level] = {
-                "until": days[-1]["date"],
-                "values": _summary(days),
-            }
-
     def assess(self) -> Assessment:
         """Compare the latest valid days with the reference."""
-        if self.reference_start is None:
-            return Assessment()
-        days = self._valid_days()
-        entry = self.references.get(self.level)
+        entry = self.references.get(self.point)
+        if self.poor_cooling:
+            return Assessment(
+                WARNING,
+                CAUSE_POOR_COOLING,
+                days=REFERENCE_DAYS if entry else 0,
+                reference=entry["values"] if entry else None,
+            )
         if entry is None:
+            days = [
+                day
+                for day in self._days(self.point)
+                if self.last_defrost is None or day["date"] > self.last_defrost
+            ]
             return Assessment(LEARNING, days=min(len(days), REFERENCE_DAYS))
         ref = entry["values"]
-        recent = [day for day in days if day["date"] > entry["until"]][-COMPARE_DAYS:]
+        recent = self._recent(COMPARE_DAYS)
         count = REFERENCE_DAYS + len(recent)
         if len(recent) < COMPARE_DAYS:
             return Assessment(LEARNING, days=count, reference=ref)
 
         current = _summary(recent)
-        ratios = []
-        for day in recent:
-            difference = max(-5, min(5, day["room"] - ref["room"]))
-            expected = ref["kwh"] * (1 + self.correction * difference)
-            ratios.append(day["kwh"] / expected - 1)
-        extra = round(sum(ratios) / len(ratios) * 100, 1)
-        change = {
-            metric: round((current[metric] / ref[metric] - 1) * 100)
-            if ref[metric] and ref[metric] > 0 and current[metric] is not None
-            else None
-            for metric in METRICS
-            if metric != "room"
-        }
-
+        extra = self._extra(recent, ref)
+        change = _changes(current, ref)
         if abs(current["room"] - ref["room"]) > MAX_ROOM_DIFFERENCE:
             condition = ROOM_OUT_OF_RANGE
         elif extra >= self.warning:
             condition = WARNING
         elif extra >= self.notice:
             condition = NOTICE
+        elif extra <= -BETTER:
+            condition = BETTER_THAN_REFERENCE
         else:
             condition = GOOD
 
@@ -372,11 +597,14 @@ class Calculator:
     def dump(self) -> dict[str, Any]:
         """Return the state as a JSON serializable dict."""
         return {
-            "level": self.level,
             "records": self.records,
             "references": self.references,
-            "reference_start": self.reference_start,
-            "boost_until": self.boost_until.isoformat() if self.boost_until else None,
+            "start": self.start,
+            "point": self.point,
+            "last_defrost": self.last_defrost,
+            "poor_cooling": self.poor_cooling,
+            "pending": [day["date"] for day in self._pending],
+            "events": self.events,
             "day": asdict(self.day) if self.day else None,
             "saved": self._last.isoformat() if self._last else None,
             "kwh": self._kwh,
@@ -385,12 +613,16 @@ class Calculator:
 
     def load(self, data: dict[str, Any]) -> None:
         """Restore a saved state."""
-        self.level = data["level"]
         self.records = data["records"]
         self.references = data["references"]
-        self.reference_start = data["reference_start"]
-        if data["boost_until"]:
-            self.boost_until = datetime.fromisoformat(data["boost_until"])
+        self.start = data["start"]
+        self.point = data["point"]
+        self.last_defrost = data["last_defrost"]
+        self.poor_cooling = data["poor_cooling"]
+        self._pending = [
+            day for day in self.records if day["date"] in data["pending"]
+        ]
+        self.events = data["events"]
         if data["day"]:
             self.day = Day(**data["day"])
         self.rates = data["rates"]

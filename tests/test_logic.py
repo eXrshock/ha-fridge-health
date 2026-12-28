@@ -21,7 +21,7 @@ class Simulation:
     """Feeds a calculator with a simple fridge, one step per minute."""
 
     def __init__(self, start=datetime(2026, 1, 5, tzinfo=TZ)):
-        self.calc = logic.Calculator("2")
+        self.calc = logic.Calculator()
         self.time = start.timestamp()
         self.meter = 100.0
         self.minute = 0
@@ -31,7 +31,8 @@ class Simulation:
         return datetime.fromtimestamp(self.time, TZ)
 
     def run(self, days, *, on=60, off=120, watts=75, room=21.0, openings=0,
-            fridge_rate=0.4, freezer_rate=1.6, offline=False):
+            fridge_rate=0.4, freezer_rate=1.6, offline=False, cold=0,
+            freezer=-21):
         calc = self.calc
         end = (self.now + timedelta(days=days)).timestamp()
         while self.time < end:
@@ -42,16 +43,18 @@ class Simulation:
                 running = phase < on
                 pause = max(0, phase - on) / 60
                 calc.room = room
-                calc.temps = {
-                    "fridge": 5 + fridge_rate * pause,
-                    "freezer": -21 + freezer_rate * pause,
+                temps = {
+                    "fridge": 5 - cold + fridge_rate * pause,
+                    "freezer": freezer - cold + freezer_rate * pause,
                 }
                 if running:
                     # the reading at the start includes the last temperature
-                    calc.temps = {
-                        "fridge": 5 + fridge_rate * off / 60,
-                        "freezer": -21 + freezer_rate * off / 60,
-                    } if phase == 0 else calc.temps
+                    temps = {
+                        "fridge": 5 - cold + fridge_rate * off / 60,
+                        "freezer": freezer - cold + freezer_rate * off / 60,
+                    } if phase == 0 else temps
+                for part, value in temps.items():
+                    calc.set_temperature(part, value)
                 calc.set_compressor(running, now)
                 if running:
                     self.meter += watts / 1000 / 60
@@ -68,18 +71,15 @@ class LogicTest(unittest.TestCase):
         sim = Simulation()
         sim.calc.advance(sim.now)
         sim.calc.set_door("fridge", False, sim.now)
-        sim.calc.new_reference(sim.now)
         result = sim.run(23, **kwargs)
         self.assertEqual(result.condition, logic.GOOD)
         return sim
 
-    def test_no_reference(self):
-        self.assertEqual(Simulation().run(3).condition, logic.NO_REFERENCE)
+    def types(self, sim):
+        return [event["type"] for event in sim.calc.events]
 
-    def test_learning(self):
-        sim = Simulation()
-        sim.calc.new_reference(sim.now)
-        result = sim.run(8.5)
+    def test_learning_starts_by_itself(self):
+        result = Simulation().run(8.5)
         self.assertEqual((result.condition, result.days), (logic.LEARNING, 7))
 
     def test_values_of_a_day(self):
@@ -130,19 +130,72 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(sim.run(9, on=90, off=100, room=26).condition,
                          logic.ROOM_OUT_OF_RANGE)
 
-    def test_boost_and_level_change_are_skipped(self):
+    def test_fast_cooling_is_ignored(self):
         sim = self.reference()
-        sim.calc.set_boost(sim.now + timedelta(hours=24))
-        sim.run(1.5, on=300, off=60)
-        sim.run(2)
-        self.assertFalse(any(day["valid"] for day in sim.calc.records[-3:-1]
-                             if day["boost"]))
-        self.assertTrue(any(day["boost"] for day in sim.calc.records))
-        self.assertEqual(sim.calc.assess().condition, logic.GOOD)
-        sim.calc.set_level("3")
-        self.assertEqual(sim.run(5).condition, logic.LEARNING)
-        sim.calc.set_level("2")
-        self.assertEqual(sim.calc.assess().condition, logic.GOOD)
+        sim.run(1, on=300, off=120, cold=5)
+        result = sim.run(3)
+        self.assertEqual(result.condition, logic.GOOD)
+        self.assertEqual(self.types(sim), [])
+
+    def test_changed_setting(self):
+        sim = self.reference()
+        result = sim.run(5, on=90, off=110, cold=4)
+        self.assertEqual(result.condition, logic.LEARNING)
+        self.assertEqual(self.types(sim), [logic.EVENT_COLDER])
+        self.assertAlmostEqual(sim.calc.events[0]["change"], -4, delta=0.3)
+        self.assertEqual(sim.run(20, on=90, off=110, cold=4).condition, logic.GOOD)
+        # Back to the old setting: the old reference is used again
+        sim.run(5)
+        self.assertEqual(sim.calc.point, "1")
+        self.assertEqual(self.types(sim), [logic.EVENT_COLDER, logic.EVENT_WARMER])
+        self.assertEqual(sim.run(8).condition, logic.GOOD)
+
+    def test_turned_down(self):
+        sim = self.reference()
+        sim.run(5, on=45, off=150, cold=-3)
+        self.assertEqual(self.types(sim), [logic.EVENT_WARMER])
+
+    def test_poor_cooling(self):
+        sim = self.reference()
+        result = sim.run(5, on=100, off=90, cold=-3)
+        self.assertEqual(
+            (result.condition, result.cause), (logic.WARNING, logic.CAUSE_POOR_COOLING)
+        )
+        self.assertEqual(self.types(sim), [logic.EVENT_POOR_COOLING])
+        self.assertNotEqual(sim.run(3).cause, logic.CAUSE_POOR_COOLING)
+
+    def test_defrost_while_learning(self):
+        sim = Simulation()
+        sim.run(10, on=80)
+        sim.run(0.3, on=0, off=1440, freezer=5)
+        result = sim.run(10, openings=20)
+        self.assertEqual(result.condition, logic.LEARNING)
+        self.assertLess(result.days, 10)
+        self.assertEqual(self.types(sim), [logic.EVENT_DEFROSTED])
+        self.assertEqual(sim.run(14, openings=20).condition, logic.GOOD)
+        self.assertAlmostEqual(sim.calc.assess().reference["kwh"], 0.6, delta=0.02)
+
+    def test_reference_improves(self):
+        sim = self.reference(on=80, openings=20)
+        self.assertEqual(
+            sim.run(9, openings=20).condition, logic.BETTER_THAN_REFERENCE
+        )
+        sim.run(8, openings=20)
+        self.assertEqual(self.types(sim), [logic.EVENT_IMPROVED])
+        self.assertEqual(sim.run(8, openings=20).condition, logic.GOOD)
+        # Ice builds up again and is noticed early
+        self.assertEqual(sim.run(9, on=90, openings=20).condition, logic.NOTICE)
+
+    def test_holiday_does_not_improve_reference(self):
+        sim = self.reference(on=80, openings=20)
+        sim.run(25, openings=4)
+        self.assertEqual(self.types(sim), [])
+
+    def test_new_reference(self):
+        sim = self.reference()
+        sim.calc.new_reference(sim.now)
+        self.assertEqual(sim.calc.assess().days, 0)
+        self.assertEqual(sim.run(23, on=80).condition, logic.GOOD)
 
     def test_outage(self):
         sim = self.reference()
@@ -159,20 +212,19 @@ class LogicTest(unittest.TestCase):
         sim.run(0.5)
         before = sim.calc.day.kwh
         data = json.loads(json.dumps(sim.calc.dump()))
-        sim.calc = logic.Calculator("1")
+        sim.calc = logic.Calculator()
         sim.calc.load(data)
         sim.time += 300
         sim.meter += 0.005
         sim.run(0.01)
         self.assertGreaterEqual(sim.calc.day.kwh, before + 0.005)
         self.assertEqual(sim.calc.assess().condition, logic.GOOD)
-        self.assertEqual(sim.calc.level, "2")
 
     def test_off_for_days(self):
         sim = Simulation()
         sim.run(1.5)
         data = json.loads(json.dumps(sim.calc.dump()))
-        sim.calc = logic.Calculator("2")
+        sim.calc = logic.Calculator()
         sim.calc.load(data)
         sim.time += 5 * 86400
         sim.run(2)
