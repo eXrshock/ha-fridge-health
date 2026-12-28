@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import (
@@ -16,6 +14,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_NAME, PERCENTAGE
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+import probatio
 
 from .const import (
     CONF_CORRECTION,
@@ -54,13 +53,13 @@ _DOOR = selector.EntitySelector(
 )
 
 SOURCES = {
-    vol.Required(CONF_POWER): _sensor(SensorDeviceClass.POWER),
-    vol.Required(CONF_ENERGY): _sensor(SensorDeviceClass.ENERGY),
-    vol.Required(CONF_ROOM): _sensor(SensorDeviceClass.TEMPERATURE),
-    vol.Optional(CONF_FRIDGE_TEMP): _sensor(SensorDeviceClass.TEMPERATURE),
-    vol.Optional(CONF_FREEZER_TEMP): _sensor(SensorDeviceClass.TEMPERATURE),
-    vol.Optional(CONF_FRIDGE_DOOR): _DOOR,
-    vol.Optional(CONF_FREEZER_DOOR): _DOOR,
+    probatio.Required(CONF_POWER): _sensor(SensorDeviceClass.POWER),
+    probatio.Required(CONF_ENERGY): _sensor(SensorDeviceClass.ENERGY),
+    probatio.Required(CONF_ROOM): _sensor(SensorDeviceClass.TEMPERATURE),
+    probatio.Optional(CONF_FRIDGE_TEMP): _sensor(SensorDeviceClass.TEMPERATURE),
+    probatio.Optional(CONF_FREEZER_TEMP): _sensor(SensorDeviceClass.TEMPERATURE),
+    probatio.Optional(CONF_FRIDGE_DOOR): _DOOR,
+    probatio.Optional(CONF_FREEZER_DOOR): _DOOR,
 }
 
 
@@ -93,9 +92,9 @@ class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
         name = "Kühlschrank" if self.hass.config.language[:2] == "de" else "Fridge"
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_NAME, default=name): selector.TextSelector(),
+                    probatio.Required(CONF_NAME, default=name): selector.TextSelector(),
                     **SOURCES,
                 }
             ),
@@ -111,13 +110,15 @@ class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(SOURCES), entry.data
+                probatio.Schema(SOURCES), entry.data
             ),
         )
 
     @staticmethod
     @callback
-    def async_get_options_flow(entry: FridgeConfigEntry) -> FridgeHealthOptionsFlow:
+    def async_get_options_flow(
+        config_entry: FridgeConfigEntry,
+    ) -> FridgeHealthOptionsFlow:
         """Return the options flow."""
         return FridgeHealthOptionsFlow()
 
@@ -129,7 +130,7 @@ class FridgeHealthOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the options."""
-        errors = {}
+        errors: dict[str, str] = {}
         current = {**DEFAULTS, **self.config_entry.options}
         if user_input is not None:
             if user_input[CONF_WARNING] > user_input[CONF_NOTICE]:
@@ -143,19 +144,19 @@ class FridgeHealthOptionsFlow(OptionsFlowWithReload):
             if service.startswith("mobile_app_")
         }
         phones.update(current.get(CONF_NOTIFY, []))
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Optional(CONF_NOTIFY, default=[]): selector.SelectSelector(
+                probatio.Optional(CONF_NOTIFY, default=[]): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=sorted(phones),
                         multiple=True,
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )
                 ),
-                vol.Required(CONF_NOTICE): _number(5, 100, PERCENTAGE),
-                vol.Required(CONF_WARNING): _number(10, 200, PERCENTAGE),
-                vol.Required(CONF_THRESHOLD): _number(5, 500, "W"),
-                vol.Required(CONF_CORRECTION): _number(0, 20, "%/K"),
+                probatio.Required(CONF_NOTICE): _number(5, 100, PERCENTAGE),
+                probatio.Required(CONF_WARNING): _number(10, 200, PERCENTAGE),
+                probatio.Required(CONF_THRESHOLD): _number(5, 500, "W"),
+                probatio.Required(CONF_CORRECTION): _number(0, 20, "%/K"),
             }
         )
         return self.async_show_form(

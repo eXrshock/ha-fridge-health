@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1
+
+**English**
+
+- Adds a logo, also for dark mode
+- Shows a repair notice if a chosen sensor was deleted
+- Follows the current developer guidelines of Home Assistant: Probatio, categories, strict types and tests for setup and entities
+- Requires Home Assistant 2026.9
+
+**Deutsch**
+
+- Logo ergänzt, auch für den dunklen Modus
+- Reparaturhinweis, wenn ein ausgewählter Sensor gelöscht wurde
+- An die aktuellen Entwickler-Vorgaben von Home Assistant angepasst: Probatio, Kategorien, strenge Typen und Tests für Einrichtung und Entitäten
+- Benötigt Home Assistant 2026.9
+
 ## 0.2.0
 
 **English**

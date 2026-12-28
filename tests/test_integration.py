@@ -1,0 +1,262 @@
+"""Tests of the integration in Home Assistant. Run with: pytest"""
+
+from datetime import timedelta
+from http import HTTPStatus
+import json
+from pathlib import Path
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    async_mock_service,
+)
+from pytest_homeassistant.typing import ClientSessionGenerator
+
+from custom_components.fridge_health.const import DOMAIN
+from custom_components.fridge_health.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
+
+BRAND = Path(__file__).parents[1] / "custom_components" / DOMAIN / "brand"
+
+DATA = {
+    "power": "sensor.power",
+    "energy": "sensor.energy",
+    "room": "sensor.room",
+    "fridge_temp": "sensor.fridge",
+    "freezer_temp": "sensor.freezer",
+    "fridge_door": "binary_sensor.fridge",
+}
+
+
+def set_states(
+    hass: HomeAssistant, power: str = "75", energy: str = "100000", door: str = "off"
+) -> None:
+    """Set the states of the source entities."""
+    for name, value, unit, device_class in (
+        ("power", power, "W", "power"),
+        ("energy", energy, "Wh", "energy"),
+        ("room", "21", "°C", "temperature"),
+        ("fridge", "5", "°C", "temperature"),
+        ("freezer", "-20", "°C", "temperature"),
+    ):
+        hass.states.async_set(
+            f"sensor.{name}",
+            value,
+            {"unit_of_measurement": unit, "device_class": device_class},
+        )
+    hass.states.async_set("binary_sensor.fridge", door, {"device_class": "door"})
+
+
+@pytest.fixture
+async def entry(hass: HomeAssistant) -> MockConfigEntry:
+    """Set up an appliance."""
+    set_states(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Fridge", data=DATA, options={"notify": ["mobile_app_a"]}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def value(hass: HomeAssistant, key: str) -> str:
+    """Return the state of the entity with a translation key."""
+    for entity in er.async_get(hass).entities.values():
+        if entity.platform == DOMAIN and entity.translation_key == key:
+            return hass.states.get(entity.entity_id).state
+    raise KeyError(key)
+
+
+async def test_user_flow(hass: HomeAssistant) -> None:
+    """Test the setup and that a sensor is not used twice."""
+    set_states(hass)
+    for expected in ("create_entry", "abort"):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        assert result["type"] == "form"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"name": "Kitchen", **DATA}
+        )
+        assert result["type"] == expected
+        await hass.async_block_till_done()
+    assert result["reason"] == "already_configured"
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert (entry.title, entry.data) == ("Kitchen", DATA)
+
+
+async def test_reconfigure(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Test that optional sensors can be removed."""
+    result = await entry.start_reconfigure_flow(hass)
+    data = {key: DATA[key] for key in ("power", "energy", "room")}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], data)
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.data == data
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_options(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Test the limits."""
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    options = {
+        "notify": ["mobile_app_a"],
+        "notice": 40,
+        "warning": 30,
+        "threshold": 30,
+        "correction": 9,
+    }
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], options
+    )
+    assert result["errors"] == {"warning": "warning_too_low"}
+    options["notice"] = 20
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], options
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.runtime_data.calc.notice == 20
+
+
+async def test_live_values(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test values that change during the day."""
+    freezer.tick(60)
+    async_fire_time_changed(hass)
+    set_states(hass, energy="100500", door="on")
+    await hass.async_block_till_done()
+    assert value(hass, "compressor") == "on"
+    assert float(value(hass, "energy_today")) == 0.5
+    assert value(hass, "fridge_openings_today") == "1"
+    assert float(value(hass, "runtime_today")) > 0
+    assert value(hass, "condition") == "learning"
+
+    set_states(hass, power="0")
+    await hass.async_block_till_done()
+    assert value(hass, "compressor") == "off"
+    set_states(hass, power="unavailable")
+    await hass.async_block_till_done()
+    assert value(hass, "compressor") == "unavailable"
+
+
+async def test_assessment_and_notifications(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Test the entities and messages for finished days."""
+    calls = async_mock_service(hass, "notify", "mobile_app_a")
+    monitor = entry.runtime_data
+    start = dt_util.now().date() - timedelta(days=60)
+    monitor.calc.start = (start - timedelta(days=1)).isoformat()
+    number = 0
+
+    async def add_days(count: int, kwh: float, cold: float = 0, duty: float = 33):
+        nonlocal number
+        for _ in range(count):
+            monitor.calc.add_record(
+                {
+                    "date": (start + timedelta(days=number)).isoformat(),
+                    "valid": True,
+                    "point": None,
+                    "defrosted": False,
+                    "kwh": kwh,
+                    "room": 21,
+                    "duty": duty,
+                    "watts": 75,
+                    "starts": 8,
+                    "openings": 20,
+                    "freezer_rate": 1.6,
+                    "fridge_rate": 0.4,
+                    "fridge_mean": 7 - cold,
+                    "fridge_min": 6.5 - cold,
+                    "freezer_mean": -19 - cold,
+                    "freezer_min": -20 - cold,
+                }
+            )
+            number += 1
+        monitor._assess()
+        monitor._update_entities()
+        await hass.async_block_till_done()
+        return value(hass, "condition"), value(hass, "cause"), value(hass, "problem")
+
+    assert await add_days(14, 0.65) == ("learning", "none", "unknown")
+    assert await add_days(7, 0.65) == ("good", "none", "off")
+    assert await add_days(7, 0.8) == ("notice", "ice_or_condenser", "on")
+    assert await add_days(7, 0.9) == ("warning", "ice_or_condenser", "on")
+    assert len(calls) == 2
+    # A further day with the same condition sends nothing
+    await add_days(1, 0.9)
+    assert len(calls) == 2
+    assert await add_days(3, 1.0, cold=4, duty=50) == ("learning", "none", "unknown")
+    assert "colder" in calls[2].data["message"]
+    await add_days(3, 0.65)
+    assert await add_days(3, 0.9, cold=-3, duty=50) == (
+        "warning",
+        "poor_cooling",
+        "on",
+    )
+
+
+async def test_new_reference(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Test the button."""
+    entity_id = next(
+        entity.entity_id
+        for entity in er.async_get(hass).entities.values()
+        if entity.translation_key == "new_reference"
+    )
+    await hass.services.async_call(
+        "button", "press", {"entity_id": entity_id}, blocking=True
+    )
+    assert entry.runtime_data.calc.events[-1]["type"] == "new_reference"
+
+
+async def test_data_is_kept(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Test that a reload keeps the data and a removal deletes it."""
+    set_states(hass, energy="100500")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert float(value(hass, "energy_today")) == 0.5
+    json.dumps(await async_get_config_entry_diagnostics(hass, entry))
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_missing_sensor(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test the repair issue for a deleted sensor."""
+    issues = ir.async_get(hass)
+    hass.states.async_remove("sensor.room")
+    for _ in range(61):
+        freezer.tick(60)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert len(issues.issues) == 1
+    set_states(hass)
+    freezer.tick(60)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not issues.issues
+
+
+async def test_icon(hass: HomeAssistant, hass_client: ClientSessionGenerator) -> None:
+    """Test that Home Assistant serves the icon of the integration."""
+    assert await async_setup_component(hass, "brands", {})
+    client = await hass_client()
+    for image in ("icon.png", "icon@2x.png", "logo.png", "dark_logo.png"):
+        response = await client.get(
+            f"/api/brands/integration/{DOMAIN}/{image}?placeholder=no"
+        )
+        assert response.status == HTTPStatus.OK
+        assert await response.read() == (BRAND / image).read_bytes()

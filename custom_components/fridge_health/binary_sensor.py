@@ -37,6 +37,11 @@ class CompressorSensor(FridgeEntity, BinarySensorEntity):
         super().__init__(monitor, "compressor")
 
     @property
+    def available(self) -> bool:
+        """Return if the power sensor has a value."""
+        return self.monitor.calc.compressor is not None
+
+    @property
     def is_on(self) -> bool | None:
         """Return if the compressor is running."""
         return self.monitor.calc.compressor

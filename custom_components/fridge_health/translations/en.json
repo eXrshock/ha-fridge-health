@@ -66,6 +66,12 @@
       "warning_too_low": "The warning must be higher than the notice"
     }
   },
+  "issues": {
+    "missing_sensor": {
+      "title": "A sensor of {name} is missing",
+      "description": "The entity `{entity_id}` does not exist any more. Reconfigure the integration *Fridge Health* and choose another sensor."
+    }
+  },
   "entity": {
     "sensor": {
       "condition": {

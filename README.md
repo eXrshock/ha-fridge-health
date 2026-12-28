@@ -1,3 +1,5 @@
+<img src="custom_components/fridge_health/brand/icon.png" alt="Fridge Health" width="96">
+
 # Fridge Health
 
 **[English](#english) | [Deutsch](#deutsch)**
@@ -58,7 +60,7 @@ The possible cause is a hint, not a diagnosis.
 
 ### Requirements
 
-- Home Assistant 2026.3 or newer
+- Home Assistant 2026.9 or newer
 - A plug that measures power (W) and energy (kWh, a meter that only counts up)
 - A temperature sensor in the room
 - Recommended: temperature sensors in the fridge and freezer and a door contact. Without them, a changed thermostat, defrosting, a better reference and the cause cannot be detected.
@@ -78,6 +80,31 @@ The compressor must switch on and off. Appliances with an inverter compressor th
 3. Choose the phones for notifications in the options.
 
 The button *New reference* discards everything learned and is only needed in special cases, for example for a new appliance or a new location. Limits and the power threshold of the compressor can be changed in the options.
+
+### Example automation
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.fridge_condition
+    to: warning
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "Fridge: {{ states('sensor.fridge_possible_cause') }}"
+```
+
+### Good to know
+
+- Values are updated when a sensor changes and once a minute. The assessment runs once a day after midnight.
+- All data is stored in Home Assistant and does not depend on the recorder.
+- If the condition stays on *Collecting data*, a sensor was probably unavailable for more than 10 % of the day. The diagnostics file lists every day and whether it was valid.
+- If a chosen sensor is deleted, Home Assistant shows a repair notice.
+- The room correction (9 % per °C) is an estimate and can be changed in the options.
+
+### Removal
+
+Delete the entry of *Fridge Health* under *Devices & services*. This also deletes the collected data. Then remove the integration in HACS and restart Home Assistant.
 
 ### Disclaimer
 
@@ -140,7 +167,7 @@ Der Verdacht ist ein Hinweis, keine Diagnose.
 
 ### Voraussetzungen
 
-- Home Assistant 2026.3 oder neuer
+- Home Assistant 2026.9 oder neuer
 - Eine Steckdose, die Leistung (W) und Energie (kWh, fortlaufender Zähler) misst
 - Ein Temperatursensor im Raum
 - Empfohlen: Temperatursensoren in Kühlfach und Eisfach und ein Türkontakt. Ohne sie lassen sich ein verstellter Regler, das Abtauen, eine bessere Referenz und die Ursache nicht erkennen.
@@ -160,6 +187,31 @@ Der Kompressor muss sich ein- und ausschalten. Für Geräte mit Inverter-Kompres
 3. In den Optionen die Handys für Benachrichtigungen auswählen.
 
 Der Knopf *Neue Referenz* verwirft alles Gelernte und ist nur in Sonderfällen nötig, zum Beispiel bei einem neuen Gerät oder Standort. Grenzwerte und die Leistungsschwelle des Kompressors lassen sich in den Optionen ändern.
+
+### Beispiel-Automation
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.kuhlschrank_zustand
+    to: warning
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "Kühlschrank: {{ states('sensor.kuhlschrank_verdacht') }}"
+```
+
+### Gut zu wissen
+
+- Die Werte werden bei jeder Sensoränderung und einmal pro Minute aktualisiert. Die Bewertung läuft einmal täglich nach Mitternacht.
+- Alle Daten liegen in Home Assistant und hängen nicht vom Recorder ab.
+- Bleibt der Zustand auf *Sammelt Daten*, war vermutlich ein Sensor mehr als 10 % des Tages nicht verfügbar. Die Diagnosedatei zeigt jeden Tag und ob er gültig war.
+- Wird ein ausgewählter Sensor gelöscht, zeigt Home Assistant einen Reparaturhinweis.
+- Die Raumkorrektur (9 % je °C) ist ein Schätzwert und lässt sich in den Optionen ändern.
+
+### Entfernen
+
+Den Eintrag *Fridge Health* unter *Geräte & Dienste* löschen. Dabei werden auch die gesammelten Daten gelöscht. Danach die Integration in HACS entfernen und Home Assistant neu starten.
 
 ### Haftungsausschluss
 

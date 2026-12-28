@@ -10,6 +10,7 @@ only ever gets better, so that slow wear is never learned as normal.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
@@ -70,6 +71,8 @@ EVENT_IMPROVED = "reference_improved"
 EVENT_POOR_COOLING = "poor_cooling"
 EVENT_NEW_REFERENCE = "new_reference"
 
+type Values = dict[str, float | None]
+
 PARTS = ("fridge", "freezer")
 CHANGES = ("kwh", "duty", "watts", "openings", "freezer_rate", "fridge_rate")
 METRICS = (
@@ -82,7 +85,7 @@ METRICS = (
 )
 
 
-def mean(values: list[float | None]) -> float | None:
+def mean(values: Sequence[float | None]) -> float | None:
     """Return the mean, ignoring missing values."""
     known = [value for value in values if value is not None]
     return sum(known) / len(known) if known else None
@@ -161,8 +164,8 @@ class Assessment:
     cause: str = CAUSE_NONE
     extra_consumption: float | None = None
     days: int = 0
-    reference: dict[str, float | None] | None = None
-    current: dict[str, float | None] | None = None
+    reference: Values | None = None
+    current: Values | None = None
     change: dict[str, int | None] = field(default_factory=dict)
 
     @property
@@ -171,19 +174,18 @@ class Assessment:
         return round(self.days / (REFERENCE_DAYS + COMPARE_DAYS) * 100)
 
 
-def _summary(days: list[dict[str, Any]]) -> dict[str, float | None]:
+def _summary(days: list[dict[str, Any]]) -> Values:
     return {metric: mean([day.get(metric) for day in days]) for metric in METRICS}
 
 
-def _changes(
-    current: dict[str, float | None], ref: dict[str, float | None]
-) -> dict[str, int | None]:
-    return {
-        metric: round((current[metric] / ref[metric] - 1) * 100)
-        if ref[metric] and ref[metric] > 0 and current[metric] is not None
-        else None
-        for metric in CHANGES
-    }
+def _changes(current: Values, ref: Values) -> dict[str, int | None]:
+    changes: dict[str, int | None] = {}
+    for metric in CHANGES:
+        old, new = ref[metric], current[metric]
+        changes[metric] = (
+            None if not old or old < 0 or new is None else round((new / old - 1) * 100)
+        )
+    return changes
 
 
 class Calculator:
@@ -213,15 +215,15 @@ class Calculator:
 
         self.compressor: bool | None = None
         self.room: float | None = None
-        self.temps: dict[str, float | None] = {"fridge": None, "freezer": None}
-        self.rates: dict[str, float | None] = {"fridge": None, "freezer": None}
+        self.temps: Values = {"fridge": None, "freezer": None}
+        self.rates: Values = {"fridge": None, "freezer": None}
         self._door_open: dict[str, bool | None] = {"fridge": None, "freezer": None}
         self._door_changed: dict[str, datetime] = {}
         self._last: datetime | None = None
         self._kwh: float | None = None
         self._kwh_lost: datetime | None = None
         self._pause_since: datetime | None = None
-        self._pause_start: tuple[datetime, dict[str, float | None]] | None = None
+        self._pause_start: tuple[datetime, Values] | None = None
 
     # Time ------------------------------------------------------------------
     def advance(self, now: datetime) -> bool:
@@ -292,12 +294,7 @@ class Calculator:
                 self._kwh_lost = now
             return
         outage = elapsed(self._kwh_lost, now) if self._kwh_lost else 0
-        if (
-            self.day
-            and self._kwh is not None
-            and kwh > self._kwh
-            and outage <= MAX_GAP
-        ):
+        if self.day and self._kwh is not None and kwh > self._kwh and outage <= MAX_GAP:
             self.day.kwh += kwh - self._kwh
         self._kwh = kwh
         self._kwh_lost = None
@@ -345,8 +342,9 @@ class Calculator:
             old, new = before[part], self.temps[part]
             if old is None or new is None or not self._stayed_closed(part):
                 continue
-            self.rates[part] = round((new - old) / hours, 2)
-            rates.append(self.rates[part])
+            rate = round((new - old) / hours, 2)
+            self.rates[part] = rate
+            rates.append(rate)
 
     # Events and controls ---------------------------------------------------
     def _event(self, kind: str, day: str, **details: Any) -> None:
@@ -392,16 +390,15 @@ class Calculator:
     def _days(self, point: str) -> list[dict[str, Any]]:
         return [day for day in self.records if day["valid"] and day["point"] == point]
 
-    def _center(self, point: str) -> dict[str, float | None] | None:
+    def _center(self, point: str) -> Values | None:
         if entry := self.references.get(point):
-            return entry["values"]
+            values: Values = entry["values"]
+            return values
         days = self._days(point)
         return _summary(days) if len(days) >= POINT_CONFIRM_DAYS else None
 
     @staticmethod
-    def _shift(
-        record: dict[str, Any], center: dict[str, float | None]
-    ) -> float:
+    def _shift(record: dict[str, Any], center: Values) -> float:
         """Return how much colder (negative) or warmer the inside has become."""
         shifts = [
             record[key] - center[key]
@@ -417,16 +414,17 @@ class Calculator:
             return 0
         return sum(shifts) / len(shifts)
 
-    def _expected(self, value: float, room: float, center: dict[str, Any]) -> float:
-        difference = max(-5, min(5, room - center["room"]))
+    def _expected(self, metric: str, room: float, center: dict[str, Any]) -> float:
+        value: float = center[metric]
+        difference: float = max(-5, min(5, room - center["room"]))
         return value * (1 + self.correction * difference)
 
     def _classify(self, record: dict[str, Any]) -> None:
         center = self._center(self.point)
         shift = self._shift(record, center) if center else 0
         # A hot room can also make the inside warmer
-        hot = center and record["room"] - center["room"] > MAX_ROOM_DIFFERENCE
-        if abs(shift) < POINT_SHIFT or (shift > 0 and hot):
+        hot = record["room"] - (center or record)["room"] > MAX_ROOM_DIFFERENCE
+        if center is None or abs(shift) < POINT_SHIFT or (shift > 0 and hot):
             # Single days, such as fast cooling, belong to no operating point
             self._pending = []
             self.poor_cooling = False
@@ -440,12 +438,10 @@ class Calculator:
         if len(self._pending) < POINT_CONFIRM_DAYS:
             return
 
-        duty = mean(
-            [
-                day["duty"] / self._expected(center["duty"], day["room"], center)
-                for day in self._pending
-            ]
-        )
+        duty = sum(
+            day["duty"] / self._expected("duty", day["room"], center)
+            for day in self._pending
+        ) / len(self._pending)
         if shift > 0 and duty >= POOR_COOLING_DUTY:
             # Runs longer, but gets warmer: this is not the thermostat
             if not self.poor_cooling:
@@ -503,11 +499,10 @@ class Calculator:
 
     def _extra(self, days: list[dict[str, Any]], ref: dict[str, Any]) -> float:
         ratios = [
-            day["kwh"] / self._expected(ref["kwh"], day["room"], ref) - 1
-            for day in days
+            day["kwh"] / self._expected("kwh", day["room"], ref) - 1 for day in days
         ]
         # The median ignores single unusual days
-        return round(median(ratios) * 100, 1)
+        return round(float(median(ratios)) * 100, 1)
 
     def _improve_reference(self, today: str) -> None:
         """Use a better reference if nothing else explains the lower consumption."""
@@ -619,9 +614,7 @@ class Calculator:
         self.point = data["point"]
         self.last_defrost = data["last_defrost"]
         self.poor_cooling = data["poor_cooling"]
-        self._pending = [
-            day for day in self.records if day["date"] in data["pending"]
-        ]
+        self._pending = [day for day in self.records if day["date"] in data["pending"]]
         self.events = data["events"]
         if data["day"]:
             self.day = Day(**data["day"])

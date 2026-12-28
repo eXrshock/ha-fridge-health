@@ -66,6 +66,12 @@
       "warning_too_low": "Die Warnung muss über dem Hinweis liegen"
     }
   },
+  "issues": {
+    "missing_sensor": {
+      "title": "Ein Sensor von {name} fehlt",
+      "description": "Die Entität `{entity_id}` gibt es nicht mehr. Konfiguriere die Integration *Fridge Health* neu und wähle einen anderen Sensor aus."
+    }
+  },
   "entity": {
     "sensor": {
       "condition": {

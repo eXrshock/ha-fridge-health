@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -18,6 +19,7 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
@@ -64,6 +66,8 @@ _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 2
 SAVE_EVERY_MINUTES = 5
+# Give other integrations time to start
+MISSING_AFTER_MINUTES = 60
 
 SOURCES = (
     CONF_POWER,
@@ -117,17 +121,17 @@ MESSAGES = {
 type FridgeConfigEntry = ConfigEntry[FridgeMonitor]
 
 
-def get_store(hass: HomeAssistant, entry_id: str) -> Store:
+def get_store(hass: HomeAssistant, entry_id: str) -> FridgeStore:
     """Return the storage of a config entry."""
     return FridgeStore(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
 
 
-class FridgeStore(Store):
+class FridgeStore(Store[dict[str, Any]]):
     """Storage of one appliance."""
 
     async def _async_migrate_func(
-        self, old_major_version: int, old_minor_version: int, old_data: dict
-    ) -> dict:
+        self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]
+    ) -> dict[str, Any]:
         """Start again, because version 1 did not store inside temperatures."""
         return {}
 
@@ -149,6 +153,8 @@ class FridgeMonitor:
         self._notified = GOOD
         self._store = get_store(hass, entry.entry_id)
         self._listeners: set[Callable[[], None]] = set()
+        self._unavailable: set[str] = set()
+        self._missing: dict[str, int] = {}
 
     async def async_start(self) -> None:
         """Load saved data and start listening."""
@@ -158,7 +164,7 @@ class FridgeMonitor:
         now = dt_util.now()
         # Close a day that ended while Home Assistant was off
         self.calc.advance(now)
-        entities = {}
+        entities: dict[str, list[str]] = {}
         for key in SOURCES:
             if entity_id := self.entry.data.get(key):
                 entities.setdefault(entity_id, []).append(key)
@@ -182,6 +188,8 @@ class FridgeMonitor:
                 self._assess()
             if moment.minute % SAVE_EVERY_MINUTES == 0:
                 self.async_save()
+            for entity_id in entities:
+                self._check_missing(entity_id)
             self._update_entities()
 
         @callback
@@ -198,10 +206,14 @@ class FridgeMonitor:
 
     async def async_stop(self) -> None:
         """Save the data when the entry is unloaded."""
+        for entity_id in self._missing:
+            ir.async_delete_issue(
+                self.hass, DOMAIN, f"missing_{self.entry.entry_id}_{entity_id}"
+            )
         self.calc.advance(dt_util.now())
         await self._store.async_save(self._data())
 
-    def _data(self) -> dict:
+    def _data(self) -> dict[str, Any]:
         return {"calculator": self.calc.dump(), "notified": self._notified}
 
     @callback
@@ -231,7 +243,42 @@ class FridgeMonitor:
             return None
         return state.state == STATE_ON
 
+    def _log_availability(self, entity_id: str) -> None:
+        """Log once when a sensor becomes unavailable and once when it is back."""
+        state = self.hass.states.get(entity_id)
+        available = state is not None and state.state != STATE_UNAVAILABLE
+        if not available and entity_id not in self._unavailable:
+            self._unavailable.add(entity_id)
+            _LOGGER.info("%s: %s is unavailable", self.entry.title, entity_id)
+        elif available and entity_id in self._unavailable:
+            self._unavailable.discard(entity_id)
+            _LOGGER.info("%s: %s is available again", self.entry.title, entity_id)
+
+    @callback
+    def _check_missing(self, entity_id: str) -> None:
+        """Create a repair issue if a sensor does not exist any more."""
+        issue_id = f"missing_{self.entry.entry_id}_{entity_id}"
+        if self.hass.states.get(entity_id) is not None:
+            if self._missing.pop(entity_id, 0) >= MISSING_AFTER_MINUTES:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        self._missing[entity_id] = self._missing.get(entity_id, 0) + 1
+        if self._missing[entity_id] == MISSING_AFTER_MINUTES:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="missing_sensor",
+                translation_placeholders={
+                    "name": self.entry.title,
+                    "entity_id": entity_id,
+                },
+            )
+
     def _read(self, key: str, now: datetime) -> None:
+        self._log_availability(self.entry.data[key])
         if key == CONF_POWER:
             watts = self._number(key, PowerConverter, UnitOfPower.WATT)
             running = None if watts is None else watts > self.options[CONF_THRESHOLD]
@@ -288,7 +335,9 @@ class FridgeMonitor:
         self.async_save()
 
     @callback
-    def _notify(self, tag: str, title: str, message: str, color: str, icon: str) -> None:
+    def _notify(
+        self, tag: str, title: str, message: str, color: str, icon: str
+    ) -> None:
         for service in self.options[CONF_NOTIFY]:
             if not self.hass.services.has_service("notify", service):
                 _LOGGER.warning("Notify action notify.%s does not exist", service)

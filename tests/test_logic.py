@@ -30,9 +30,21 @@ class Simulation:
     def now(self):
         return datetime.fromtimestamp(self.time, TZ)
 
-    def run(self, days, *, on=60, off=120, watts=75, room=21.0, openings=0,
-            fridge_rate=0.4, freezer_rate=1.6, offline=False, cold=0,
-            freezer=-21):
+    def run(
+        self,
+        days,
+        *,
+        on=60,
+        off=120,
+        watts=75,
+        room=21.0,
+        openings=0,
+        fridge_rate=0.4,
+        freezer_rate=1.6,
+        offline=False,
+        cold=0,
+        freezer=-21,
+    ):
         calc = self.calc
         end = (self.now + timedelta(days=days)).timestamp()
         while self.time < end:
@@ -49,10 +61,14 @@ class Simulation:
                 }
                 if running:
                     # the reading at the start includes the last temperature
-                    temps = {
-                        "fridge": 5 - cold + fridge_rate * off / 60,
-                        "freezer": freezer - cold + freezer_rate * off / 60,
-                    } if phase == 0 else temps
+                    temps = (
+                        {
+                            "fridge": 5 - cold + fridge_rate * off / 60,
+                            "freezer": freezer - cold + freezer_rate * off / 60,
+                        }
+                        if phase == 0
+                        else temps
+                    )
                 for part, value in temps.items():
                     calc.set_temperature(part, value)
                 calc.set_compressor(running, now)
@@ -100,7 +116,9 @@ class LogicTest(unittest.TestCase):
 
     def test_ice(self):
         result = self.reference().run(9, on=80, off=120)
-        self.assertEqual((result.condition, result.cause), (logic.NOTICE, logic.CAUSE_ICE))
+        self.assertEqual(
+            (result.condition, result.cause), (logic.NOTICE, logic.CAUSE_ICE)
+        )
 
     def test_fridge_seal(self):
         result = self.reference().run(9, on=90, off=100, fridge_rate=0.7)
@@ -127,8 +145,9 @@ class LogicTest(unittest.TestCase):
         sim = self.reference()
         result = sim.run(9, on=74, off=120, room=23)
         self.assertEqual(result.condition, logic.GOOD)
-        self.assertEqual(sim.run(9, on=90, off=100, room=26).condition,
-                         logic.ROOM_OUT_OF_RANGE)
+        self.assertEqual(
+            sim.run(9, on=90, off=100, room=26).condition, logic.ROOM_OUT_OF_RANGE
+        )
 
     def test_fast_cooling_is_ignored(self):
         sim = self.reference()
@@ -177,9 +196,7 @@ class LogicTest(unittest.TestCase):
 
     def test_reference_improves(self):
         sim = self.reference(on=80, openings=20)
-        self.assertEqual(
-            sim.run(9, openings=20).condition, logic.BETTER_THAN_REFERENCE
-        )
+        self.assertEqual(sim.run(9, openings=20).condition, logic.BETTER_THAN_REFERENCE)
         sim.run(8, openings=20)
         self.assertEqual(self.types(sim), [logic.EVENT_IMPROVED])
         self.assertEqual(sim.run(8, openings=20).condition, logic.GOOD)
@@ -233,7 +250,10 @@ class LogicTest(unittest.TestCase):
         self.assertFalse(sim.calc.records[1]["valid"])
 
     def test_daylight_saving(self):
-        for start in (datetime(2026, 3, 28, tzinfo=TZ), datetime(2026, 10, 24, tzinfo=TZ)):
+        for start in (
+            datetime(2026, 3, 28, tzinfo=TZ),
+            datetime(2026, 10, 24, tzinfo=TZ),
+        ):
             sim = Simulation(start)
             sim.run(3.2)
             self.assertTrue(all(day["valid"] for day in sim.calc.records[:3]))

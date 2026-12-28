@@ -1,11 +1,17 @@
 {
   "domain": "fridge_health",
   "name": "Fridge Health",
-  "codeowners": ["@eXrshock"],
+  "categories": [
+    "appliances_cleaning",
+    "energy.meters_monitoring"
+  ],
+  "codeowners": [
+    "@eXrshock"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/eXrshock/ha-fridge-health",
   "integration_type": "device",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/eXrshock/ha-fridge-health/issues",
-  "version": "0.2.0"
+  "version": "0.2.1"
 }
