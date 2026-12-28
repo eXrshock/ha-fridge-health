@@ -107,13 +107,13 @@ MESSAGES = {
     "en": {
         NOTICE: "Notice",
         WARNING: "Warning",
-        "text": "Uses {extra} % more energy than in the reference. Possible cause: {cause}",
+        "text": "Uses {extra} % more energy than normal. Possible cause: {cause}",
         "door_opened_more": "door is opened more often or longer",
         "fridge_seal": "check the fridge door seal",
         "freezer_seal": "check the freezer door seal",
         "ice_or_condenser": "ice in the freezer or a dirty condenser",
         "info": "Info",
-        "preliminary": " This assessment is still preliminary.",
+        "preliminary": ". This is not final yet.",
         "door": "Door is open",
         "door_text": "The door has been open for {minutes} minutes.",
         "fridge_warm": "Fridge too warm",
@@ -128,22 +128,22 @@ MESSAGES = {
         "poor_cooling": "The compressor runs longer, but it gets warmer inside. "
         "Please check the appliance and the food.",
         EVENT_COLDER: "It is now about {change} °C colder inside. Was the thermostat "
-        "turned up? A separate reference is used for this setting.",
+        "turned up? This setting gets its own normal value.",
         EVENT_WARMER: "It is now about {change} °C warmer inside. Was the thermostat "
         "turned down? If not, please check the appliance.",
         EVENT_IMPROVED: "Uses {change} % less energy than before. This is the new "
-        "reference.",
+        "normal value.",
     },
     "de": {
         NOTICE: "Hinweis",
         WARNING: "Warnung",
-        "text": "Braucht {extra} % mehr Strom als in der Referenz. Verdacht: {cause}",
+        "text": "Benötigt {extra} % mehr Energie als normal. Mögliche Ursache: {cause}",
         "door_opened_more": "Tür ist öfter oder länger offen",
         "fridge_seal": "Dichtung am Kühlfach prüfen",
         "freezer_seal": "Dichtung am Eisfach prüfen",
         "ice_or_condenser": "Eis im Eisfach oder Kühlkörper verschmutzt",
         "info": "Info",
-        "preliminary": " Diese Bewertung ist noch vorläufig.",
+        "preliminary": ". Das ist noch nicht endgültig.",
         "door": "Tür steht offen",
         "door_text": "Die Tür ist seit {minutes} Minuten offen.",
         "fridge_warm": "Kühlfach zu warm",
@@ -158,11 +158,11 @@ MESSAGES = {
         "poor_cooling": "Der Kompressor läuft länger, trotzdem wird es innen wärmer. "
         "Bitte Gerät und Lebensmittel prüfen.",
         EVENT_COLDER: "Innen ist es jetzt etwa {change} °C kälter. Wurde der Regler "
-        "höher gestellt? Für diese Einstellung gilt eine eigene Referenz.",
+        "höher gestellt? Diese Einstellung bekommt einen eigenen Normalwert.",
         EVENT_WARMER: "Innen ist es jetzt etwa {change} °C wärmer. Wurde der Regler "
         "niedriger gestellt? Falls nicht, bitte das Gerät prüfen.",
-        EVENT_IMPROVED: "Braucht {change} % weniger Strom als bisher. Das ist ab "
-        "jetzt die neue Referenz.",
+        EVENT_IMPROVED: "Benötigt {change} % weniger Energie als bisher. Das ist ab "
+        "jetzt der neue Normalwert.",
     },
 }
 

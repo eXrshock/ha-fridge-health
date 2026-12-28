@@ -22,17 +22,42 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    CONF_ENERGY,
     CONF_FREEZER_DOOR,
+    CONF_FREEZER_LIMIT,
     CONF_FREEZER_TEMP,
     CONF_FRIDGE_DOOR,
+    CONF_FRIDGE_LIMIT,
     CONF_FRIDGE_TEMP,
+    CONF_NOTICE,
+    CONF_POWER,
     CONF_SHARED_DOOR,
+    CONF_WARNING,
 )
 from .entity import FridgeEntity
-from .logic import CAUSES, CONDITIONS
+from .logic import (
+    CAUSES,
+    CONDITIONS,
+    EARLY_COMPARE_DAYS,
+    EARLY_REFERENCE_DAYS,
+    LEARNING,
+)
 from .monitor import FridgeConfigEntry, FridgeMonitor
 
 PARALLEL_UPDATES = 0
+
+# Days until the first assessment
+EARLY_DAYS = EARLY_REFERENCE_DAYS + EARLY_COMPARE_DAYS
+# Entities that the dashboard card shows directly
+CARD_SOURCES = (
+    CONF_POWER,
+    CONF_ENERGY,
+    CONF_FRIDGE_TEMP,
+    CONF_FREEZER_TEMP,
+    CONF_FRIDGE_DOOR,
+    CONF_FREEZER_DOOR,
+    CONF_SHARED_DOOR,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -50,7 +75,19 @@ def _day(monitor: FridgeMonitor, field: str) -> float | None:
 
 def _details(monitor: FridgeMonitor) -> dict[str, Any]:
     result = monitor.result
+    learning = result.condition == LEARNING and result.days < EARLY_DAYS
     return {
+        "learning_day": result.days if learning else None,
+        "learning_total": EARLY_DAYS if learning else None,
+        "notice_limit": monitor.options[CONF_NOTICE],
+        "warning_limit": monitor.options[CONF_WARNING],
+        "fridge_limit": monitor.options[CONF_FRIDGE_LIMIT],
+        "freezer_limit": monitor.options[CONF_FREEZER_LIMIT],
+        "sources": {
+            key: monitor.entry.data[key]
+            for key in CARD_SOURCES
+            if monitor.entry.data.get(key)
+        },
         "preliminary": result.preliminary,
         "learning_since": monitor.calc.start,
         "operating_point": monitor.calc.point,
@@ -193,6 +230,16 @@ async def async_setup_entry(
 class FridgeSensor(FridgeEntity, SensorEntity):
     """Calculated value of an appliance."""
 
+    _unrecorded_attributes = frozenset(
+        {
+            "learning_total",
+            "notice_limit",
+            "warning_limit",
+            "fridge_limit",
+            "freezer_limit",
+            "sources",
+        }
+    )
     entity_description: FridgeSensorDescription
 
     def __init__(

@@ -2,10 +2,32 @@
 
 from __future__ import annotations
 
-from homeassistant.core import HomeAssistant
+from pathlib import Path
 
-from .const import ALERT_SENSOR, CONF_ALERTS, PLATFORMS
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
+
+from .const import ALERT_SENSOR, CONF_ALERTS, DOMAIN, PLATFORMS
 from .monitor import FridgeConfigEntry, FridgeMonitor, get_store
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+CARD = "fridge-health-card.js"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Provide the dashboard card."""
+    url = f"/{DOMAIN}/{CARD}"
+    path = Path(__file__).parent / "frontend" / CARD
+    await hass.http.async_register_static_paths([StaticPathConfig(url, str(path))])
+    # The version makes browsers load the new card after an update
+    integration = await async_get_integration(hass, DOMAIN)
+    add_extra_js_url(hass, f"{url}?v={integration.version}")
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: FridgeConfigEntry) -> bool:

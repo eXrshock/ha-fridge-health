@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+**English**
+
+- Dashboard card with condition, energy, temperatures, compressor and door. It comes with the integration and keeps its size in every state.
+- Clearer terms: "normal" instead of "reference", "Learn again" instead of "New reference", conditions as plain sentences
+- The states used in automations (for example `warning`) stay the same
+- Learned data is kept when updating, now checked by an automatic test with data from an old version
+
+**Deutsch**
+
+- Dashboard-Karte mit Zustand, Energie, Temperaturen, Kompressor und Tür. Sie gehört zur Integration und bleibt in jedem Zustand gleich groß.
+- Klarere Begriffe: „normal“ statt „Referenz“, „Neu lernen“ statt „Neue Referenz“, Zustände in Klartext
+- Die Zustände für Automationen (zum Beispiel `warning`) bleiben gleich
+- Lerndaten bleiben bei Updates erhalten, das prüft jetzt ein automatischer Test mit Daten einer alten Version
+
 ## 0.6.0
 
 **English**

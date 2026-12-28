@@ -21,14 +21,14 @@
           "room": "Sensor in der Nähe des Geräts.",
           "fridge_temp": "Optional. Nötig, um einen verstellten Regler, Abtauen und ein zu warmes Fach zu erkennen.",
           "freezer_temp": "Optional. Nötig, um einen verstellten Regler, Abtauen und ein zu warmes Fach zu erkennen.",
-          "fridge_door": "Optional. Nötig für die Meldung bei offener Tür und einen genaueren Verdacht.",
-          "freezer_door": "Optional. Nötig für die Meldung bei offener Tür und einen genaueren Verdacht.",
+          "fridge_door": "Optional. Nötig für die Meldung bei offener Tür und eine genauere Ursache.",
+          "freezer_door": "Optional. Nötig für die Meldung bei offener Tür und eine genauere Ursache.",
           "shared_door": "Optional. Nur wenn ein einziger Kontakt auf beide Türen reagiert. Dann die beiden anderen Türfelder leer lassen."
         }
       },
       "reconfigure": {
         "title": "Sensoren ändern",
-        "description": "Referenz und gesammelte Tage bleiben erhalten.",
+        "description": "Alles Gelernte und die gesammelten Tage bleiben erhalten.",
         "data": {
           "power": "Leistungssensor",
           "energy": "Energiezähler",
@@ -45,8 +45,8 @@
           "room": "Sensor in der Nähe des Geräts.",
           "fridge_temp": "Optional. Nötig, um einen verstellten Regler, Abtauen und ein zu warmes Fach zu erkennen.",
           "freezer_temp": "Optional. Nötig, um einen verstellten Regler, Abtauen und ein zu warmes Fach zu erkennen.",
-          "fridge_door": "Optional. Nötig für die Meldung bei offener Tür und einen genaueren Verdacht.",
-          "freezer_door": "Optional. Nötig für die Meldung bei offener Tür und einen genaueren Verdacht.",
+          "fridge_door": "Optional. Nötig für die Meldung bei offener Tür und eine genauere Ursache.",
+          "freezer_door": "Optional. Nötig für die Meldung bei offener Tür und eine genauere Ursache.",
           "shared_door": "Optional. Nur wenn ein einziger Kontakt auf beide Türen reagiert. Dann die beiden anderen Türfelder leer lassen."
         }
       }
@@ -68,8 +68,8 @@
           "freezer_limit": "Eisfach zu warm ab",
           "warm_minutes": "Zu warm länger als",
           "sensor_minutes": "Sensor nicht erreichbar länger als",
-          "notice": "Hinweis ab",
-          "warning": "Warnung ab",
+          "notice": "Hinweis bei Mehrverbrauch ab",
+          "warning": "Warnung bei Mehrverbrauch ab",
           "threshold": "Kompressor läuft ab",
           "correction": "Korrektur je Grad Raumtemperatur"
         },
@@ -77,7 +77,7 @@
           "notify": "Handys, die Meldungen bekommen.",
           "alerts": "Wähle aus, worüber du informiert werden willst.",
           "warm_minutes": "Verhindert Meldungen beim Einräumen.",
-          "notice": "Mehrverbrauch gegenüber der Referenz.",
+          "notice": "So viel mehr Energie benötigt das Gerät als normal.",
           "correction": "So viel mehr Verbrauch gilt je Grad in einem wärmeren Raum als normal."
         }
       }
@@ -108,18 +108,18 @@
       "condition": {
         "name": "Zustand",
         "state": {
-          "learning": "Sammelt Daten",
-          "good": "Gut",
-          "better": "Besser als Referenz",
-          "notice": "Hinweis",
-          "warning": "Warnung",
-          "room_out_of_range": "Raum zu warm oder zu kalt"
+          "learning": "Lernt noch",
+          "good": "Alles in Ordnung",
+          "better": "Sparsamer als normal",
+          "notice": "Benötigt mehr Energie",
+          "warning": "Bitte prüfen",
+          "room_out_of_range": "Raum zu warm oder zu kalt zum Vergleichen"
         }
       },
       "cause": {
-        "name": "Verdacht",
+        "name": "Mögliche Ursache",
         "state": {
-          "none": "Keiner",
+          "none": "Keine",
           "door_opened_more": "Tür öfter oder länger offen",
           "fridge_seal": "Dichtung Kühlfach",
           "freezer_seal": "Dichtung Eisfach",
@@ -134,10 +134,10 @@
         "name": "Lernfortschritt"
       },
       "reference_consumption": {
-        "name": "Referenzverbrauch pro Tag"
+        "name": "Normale Energie pro Tag"
       },
       "energy_today": {
-        "name": "Verbrauch heute"
+        "name": "Energie heute"
       },
       "runtime_today": {
         "name": "Laufzeit heute"
@@ -175,7 +175,7 @@
         "name": "Sensor nicht erreichbar"
       },
       "preliminary": {
-        "name": "Bewertung vorläufig"
+        "name": "Noch nicht endgültig"
       },
       "door_open_too_long": {
         "name": "Tür zu lange offen"
@@ -189,7 +189,7 @@
     },
     "button": {
       "new_reference": {
-        "name": "Neue Referenz"
+        "name": "Neu lernen"
       }
     }
   }

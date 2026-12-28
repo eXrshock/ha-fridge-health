@@ -4,12 +4,15 @@ from datetime import timedelta
 from http import HTTPStatus
 import json
 from pathlib import Path
+from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 import pytest
@@ -245,7 +248,7 @@ async def test_preliminary_notifications(
         monitor._assess()
         await hass.async_block_till_done()
         assert len(calls) == count
-    assert "preliminary" in calls[0].data["message"]
+    assert "not final" in calls[0].data["message"]
 
 
 async def test_new_reference(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -455,3 +458,64 @@ async def test_option_labels(hass: HomeAssistant, entry: MockConfigEntry) -> Non
     labels = {item["value"]: item["label"] for item in field.config["options"]}
     assert list(labels) == ALERTS
     assert labels["door"] == "Door is open"
+
+
+async def test_card(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    """Test that the card is loaded and gets what it needs."""
+    integration = await async_get_integration(hass, DOMAIN)
+    url = f"/{DOMAIN}/fridge-health-card.js"
+    assert f"{url}?v={integration.version}" in hass.data[DATA_EXTRA_MODULE_URL].urls
+    response = await (await hass_client()).get(url)
+    assert response.status == HTTPStatus.OK
+    assert "javascript" in response.headers["Content-Type"]
+
+    entity = next(
+        entity
+        for entity in er.async_get(hass).entities.values()
+        if entity.platform == DOMAIN and entity.translation_key == "condition"
+    )
+    attributes = hass.states.get(entity.entity_id).attributes
+    assert attributes["sources"] == {
+        key: entity_id for key, entity_id in DATA.items() if key != "room"
+    }
+    assert (attributes["learning_day"], attributes["learning_total"]) == (0, 12)
+    assert (attributes["notice_limit"], attributes["warning_limit"]) == (15, 30)
+
+
+@pytest.mark.parametrize("extra", [{}, {"field_of_a_newer_version": 1}])
+async def test_update_keeps_learned_data(
+    hass: HomeAssistant, hass_storage: dict[str, Any], extra: dict[str, int]
+) -> None:
+    """Test that data stored by an old version survives an update.
+
+    Never change the stored file. If this fails, the new version needs a migration.
+    """
+    old = json.loads((Path(__file__).parent / "data/storage_0.2.0.json").read_text())
+    old["calculator"]["day"].update(extra)
+    set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, title="Fridge", data=DATA, minor_version=1)
+    entry.add_to_hass(hass)
+    key = f"{DOMAIN}.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 2,
+        "minor_version": 1,
+        "key": key,
+        "data": json.loads(json.dumps(old)),
+    }
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    days = old["calculator"]["records"]
+    assert len(days) == 24
+    assert entry.runtime_data.calc.records[: len(days)] == days
+    assert entry.runtime_data.calc.references == old["calculator"]["references"]
+    assert value(hass, "condition") == "good"
+
+    # It is also saved again
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    saved = hass_storage[key]["data"]["calculator"]
+    assert saved["records"][: len(days)] == days
+    assert saved["references"] == old["calculator"]["references"]

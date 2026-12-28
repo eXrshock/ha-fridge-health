@@ -9,9 +9,13 @@
     "@eXrshock"
   ],
   "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
   "documentation": "https://github.com/eXrshock/ha-fridge-health",
   "integration_type": "device",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/eXrshock/ha-fridge-health/issues",
-  "version": "0.6.0"
+  "version": "0.7.0"
 }

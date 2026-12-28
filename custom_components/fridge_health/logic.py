@@ -11,7 +11,7 @@ only ever gets better, so that slow wear is never learned as normal.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
@@ -769,7 +769,9 @@ class Calculator:
         self._pending = [day for day in self.records if day["date"] in data["pending"]]
         self.events = data["events"]
         if data["day"]:
-            self.day = Day(**data["day"])
+            # Fields of another version must not prevent loading
+            known = {item.name for item in fields(Day)}
+            self.day = Day(**{k: v for k, v in data["day"].items() if k in known})
         self.rates = data["rates"]
         if data["saved"]:
             # The time while Home Assistant was off counts as an outage

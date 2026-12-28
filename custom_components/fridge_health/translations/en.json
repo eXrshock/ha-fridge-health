@@ -28,7 +28,7 @@
       },
       "reconfigure": {
         "title": "Change sensors",
-        "description": "The reference and the collected days are kept.",
+        "description": "Everything learned and the collected days are kept.",
         "data": {
           "power": "Power sensor",
           "energy": "Energy meter",
@@ -68,8 +68,8 @@
           "freezer_limit": "Freezer too warm above",
           "warm_minutes": "Too warm for longer than",
           "sensor_minutes": "Sensor not reachable for longer than",
-          "notice": "Notice from",
-          "warning": "Warning from",
+          "notice": "Notice for extra consumption from",
+          "warning": "Warning for extra consumption from",
           "threshold": "Compressor is running above",
           "correction": "Correction per degree of room temperature"
         },
@@ -77,7 +77,7 @@
           "notify": "Phones that get messages.",
           "alerts": "Choose what to be notified about.",
           "warm_minutes": "Prevents messages while loading food.",
-          "notice": "Additional consumption compared to the reference.",
+          "notice": "How much more energy the appliance uses than normal.",
           "correction": "How much more energy is expected per degree in a warmer room."
         }
       }
@@ -108,12 +108,12 @@
       "condition": {
         "name": "Condition",
         "state": {
-          "learning": "Collecting data",
-          "good": "Good",
-          "better": "Better than reference",
-          "notice": "Notice",
-          "warning": "Warning",
-          "room_out_of_range": "Room too warm or too cold"
+          "learning": "Still learning",
+          "good": "Everything is fine",
+          "better": "Uses less than normal",
+          "notice": "Uses more energy",
+          "warning": "Please check",
+          "room_out_of_range": "Room too warm or too cold to compare"
         }
       },
       "cause": {
@@ -134,7 +134,7 @@
         "name": "Learning progress"
       },
       "reference_consumption": {
-        "name": "Reference consumption per day"
+        "name": "Normal energy per day"
       },
       "energy_today": {
         "name": "Energy today"
@@ -175,7 +175,7 @@
         "name": "Sensor not reachable"
       },
       "preliminary": {
-        "name": "Assessment preliminary"
+        "name": "Not final yet"
       },
       "door_open_too_long": {
         "name": "Door open too long"
@@ -189,7 +189,7 @@
     },
     "button": {
       "new_reference": {
-        "name": "New reference"
+        "name": "Learn again"
       }
     }
   }
