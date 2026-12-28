@@ -1,0 +1,151 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up appliance",
+        "description": "Choose the sensors of the appliance. Door contacts and inside temperatures are optional, but help to find the cause.",
+        "data": {
+          "name": "Name",
+          "power": "Power sensor",
+          "energy": "Energy meter",
+          "room": "Room temperature",
+          "fridge_temp": "Fridge temperature",
+          "freezer_temp": "Freezer temperature",
+          "fridge_door": "Fridge door contact",
+          "freezer_door": "Freezer door contact",
+          "level": "Thermostat level"
+        },
+        "data_description": {
+          "power": "Power of the plug the appliance is connected to.",
+          "energy": "Meter of the same plug that only counts up. No daily meter.",
+          "room": "Sensor near the appliance.",
+          "level": "Level that is currently set on the appliance."
+        }
+      },
+      "reconfigure": {
+        "title": "Change sensors",
+        "description": "The reference and the collected days are kept.",
+        "data": {
+          "power": "Power sensor",
+          "energy": "Energy meter",
+          "room": "Room temperature",
+          "fridge_temp": "Fridge temperature",
+          "freezer_temp": "Freezer temperature",
+          "fridge_door": "Fridge door contact",
+          "freezer_door": "Freezer door contact"
+        },
+        "data_description": {
+          "power": "Power of the plug the appliance is connected to.",
+          "energy": "Meter of the same plug that only counts up. No daily meter.",
+          "room": "Sensor near the appliance."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This power sensor is already in use",
+      "reconfigure_successful": "Sensors changed"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "notify": "Notify",
+          "notice": "Notice from",
+          "warning": "Warning from",
+          "threshold": "Compressor is running above",
+          "boost_hours": "Length of fast cooling",
+          "correction": "Correction per degree of room temperature"
+        },
+        "data_description": {
+          "notify": "Phones that get a message on a notice or warning.",
+          "notice": "Additional consumption compared to the reference.",
+          "boost_hours": "Fast cooling is turned off in Home Assistant after this time.",
+          "correction": "How much more energy is expected per degree in a warmer room."
+        }
+      }
+    },
+    "error": {
+      "warning_too_low": "The warning must be higher than the notice"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "condition": {
+        "name": "Condition",
+        "state": {
+          "no_reference": "No reference",
+          "learning": "Learning",
+          "good": "Good",
+          "notice": "Notice",
+          "warning": "Warning",
+          "room_out_of_range": "Room too warm or too cold"
+        }
+      },
+      "cause": {
+        "name": "Possible cause",
+        "state": {
+          "none": "None",
+          "door_opened_more": "Door is opened more often",
+          "fridge_seal": "Fridge door seal",
+          "freezer_seal": "Freezer door seal",
+          "ice_or_condenser": "Ice or dirty condenser"
+        }
+      },
+      "extra_consumption": {
+        "name": "Extra consumption"
+      },
+      "learning_progress": {
+        "name": "Learning progress"
+      },
+      "reference_consumption": {
+        "name": "Reference consumption per day"
+      },
+      "energy_today": {
+        "name": "Energy today"
+      },
+      "runtime_today": {
+        "name": "Runtime today"
+      },
+      "starts_today": {
+        "name": "Compressor starts today"
+      },
+      "fridge_openings_today": {
+        "name": "Fridge door openings today"
+      },
+      "freezer_openings_today": {
+        "name": "Freezer door openings today"
+      },
+      "fridge_warming": {
+        "name": "Fridge warming"
+      },
+      "freezer_warming": {
+        "name": "Freezer warming"
+      }
+    },
+    "binary_sensor": {
+      "compressor": {
+        "name": "Compressor"
+      },
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "button": {
+      "new_reference": {
+        "name": "New reference"
+      }
+    },
+    "select": {
+      "level": {
+        "name": "Thermostat level"
+      }
+    },
+    "switch": {
+      "boost": {
+        "name": "Fast cooling"
+      }
+    }
+  }
+}

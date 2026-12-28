@@ -1,0 +1,151 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Gerät einrichten",
+        "description": "Wähle die Sensoren des Geräts aus. Türkontakte und Innentemperaturen sind optional, helfen aber beim Finden der Ursache.",
+        "data": {
+          "name": "Name",
+          "power": "Leistungssensor",
+          "energy": "Energiezähler",
+          "room": "Raumtemperatur",
+          "fridge_temp": "Temperatur Kühlfach",
+          "freezer_temp": "Temperatur Eisfach",
+          "fridge_door": "Türkontakt Kühlfach",
+          "freezer_door": "Türkontakt Eisfach",
+          "level": "Eingestellte Stufe"
+        },
+        "data_description": {
+          "power": "Leistung der Steckdose, an der das Gerät hängt.",
+          "energy": "Fortlaufender Zähler derselben Steckdose, kein Tageszähler.",
+          "room": "Sensor in der Nähe des Geräts.",
+          "level": "Stufe, die gerade am Gerät eingestellt ist."
+        }
+      },
+      "reconfigure": {
+        "title": "Sensoren ändern",
+        "description": "Referenz und gesammelte Tage bleiben erhalten.",
+        "data": {
+          "power": "Leistungssensor",
+          "energy": "Energiezähler",
+          "room": "Raumtemperatur",
+          "fridge_temp": "Temperatur Kühlfach",
+          "freezer_temp": "Temperatur Eisfach",
+          "fridge_door": "Türkontakt Kühlfach",
+          "freezer_door": "Türkontakt Eisfach"
+        },
+        "data_description": {
+          "power": "Leistung der Steckdose, an der das Gerät hängt.",
+          "energy": "Fortlaufender Zähler derselben Steckdose, kein Tageszähler.",
+          "room": "Sensor in der Nähe des Geräts."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Dieser Leistungssensor wird schon verwendet",
+      "reconfigure_successful": "Sensoren geändert"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "data": {
+          "notify": "Benachrichtigen",
+          "notice": "Hinweis ab",
+          "warning": "Warnung ab",
+          "threshold": "Kompressor läuft ab",
+          "boost_hours": "Dauer Schnellkühlen",
+          "correction": "Korrektur je Grad Raumtemperatur"
+        },
+        "data_description": {
+          "notify": "Handys, die bei Hinweis oder Warnung eine Meldung bekommen.",
+          "notice": "Mehrverbrauch gegenüber der Referenz.",
+          "boost_hours": "Nach dieser Zeit schaltet sich Schnellkühlen in Home Assistant wieder aus.",
+          "correction": "So viel mehr Verbrauch gilt je Grad in einem wärmeren Raum als normal."
+        }
+      }
+    },
+    "error": {
+      "warning_too_low": "Die Warnung muss über dem Hinweis liegen"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "condition": {
+        "name": "Zustand",
+        "state": {
+          "no_reference": "Keine Referenz",
+          "learning": "Lernt",
+          "good": "Gut",
+          "notice": "Hinweis",
+          "warning": "Warnung",
+          "room_out_of_range": "Raum zu warm oder zu kalt"
+        }
+      },
+      "cause": {
+        "name": "Verdacht",
+        "state": {
+          "none": "Keiner",
+          "door_opened_more": "Tür wird öfter geöffnet",
+          "fridge_seal": "Dichtung Kühlfach",
+          "freezer_seal": "Dichtung Eisfach",
+          "ice_or_condenser": "Eis oder Kühlkörper verschmutzt"
+        }
+      },
+      "extra_consumption": {
+        "name": "Mehrverbrauch"
+      },
+      "learning_progress": {
+        "name": "Lernfortschritt"
+      },
+      "reference_consumption": {
+        "name": "Referenzverbrauch pro Tag"
+      },
+      "energy_today": {
+        "name": "Verbrauch heute"
+      },
+      "runtime_today": {
+        "name": "Laufzeit heute"
+      },
+      "starts_today": {
+        "name": "Kompressorstarts heute"
+      },
+      "fridge_openings_today": {
+        "name": "Türöffnungen Kühlfach heute"
+      },
+      "freezer_openings_today": {
+        "name": "Türöffnungen Eisfach heute"
+      },
+      "fridge_warming": {
+        "name": "Erwärmung Kühlfach"
+      },
+      "freezer_warming": {
+        "name": "Erwärmung Eisfach"
+      }
+    },
+    "binary_sensor": {
+      "compressor": {
+        "name": "Kompressor"
+      },
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "button": {
+      "new_reference": {
+        "name": "Neue Referenz"
+      }
+    },
+    "select": {
+      "level": {
+        "name": "Stufe"
+      }
+    },
+    "switch": {
+      "boost": {
+        "name": "Schnellkühlen"
+      }
+    }
+  }
+}

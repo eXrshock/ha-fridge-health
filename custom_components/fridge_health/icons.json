@@ -1,0 +1,61 @@
+{
+  "entity": {
+    "sensor": {
+      "condition": {
+        "default": "mdi:fridge",
+        "state": {
+          "notice": "mdi:fridge-alert",
+          "warning": "mdi:fridge-alert",
+          "learning": "mdi:fridge-outline",
+          "no_reference": "mdi:fridge-outline",
+          "room_out_of_range": "mdi:fridge-outline"
+        }
+      },
+      "cause": {
+        "default": "mdi:magnify"
+      },
+      "extra_consumption": {
+        "default": "mdi:chart-line"
+      },
+      "learning_progress": {
+        "default": "mdi:school"
+      },
+      "reference_consumption": {
+        "default": "mdi:flag-checkered"
+      },
+      "runtime_today": {
+        "default": "mdi:timer-outline"
+      },
+      "starts_today": {
+        "default": "mdi:engine-outline"
+      },
+      "fridge_openings_today": {
+        "default": "mdi:door-open"
+      },
+      "freezer_openings_today": {
+        "default": "mdi:door-open"
+      },
+      "fridge_warming": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "freezer_warming": {
+        "default": "mdi:thermometer-chevron-up"
+      }
+    },
+    "button": {
+      "new_reference": {
+        "default": "mdi:flag-checkered"
+      }
+    },
+    "select": {
+      "level": {
+        "default": "mdi:thermometer-lines"
+      }
+    },
+    "switch": {
+      "boost": {
+        "default": "mdi:snowflake"
+      }
+    }
+  }
+}

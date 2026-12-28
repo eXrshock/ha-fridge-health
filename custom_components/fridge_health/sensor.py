@@ -1,0 +1,193 @@
+"""Sensors."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfEnergy,
+    UnitOfTime,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import (
+    CONF_FREEZER_DOOR,
+    CONF_FREEZER_TEMP,
+    CONF_FRIDGE_DOOR,
+    CONF_FRIDGE_TEMP,
+)
+from .entity import FridgeEntity
+from .logic import CAUSES, CONDITIONS
+from .monitor import FridgeConfigEntry, FridgeMonitor
+
+PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class FridgeSensorDescription(SensorEntityDescription):
+    """Description of a sensor."""
+
+    value: Callable[[FridgeMonitor], Any]
+    attributes: Callable[[FridgeMonitor], dict[str, Any]] | None = None
+    requires: str | None = None
+
+
+def _day(monitor: FridgeMonitor, field: str) -> float | None:
+    return getattr(monitor.calc.day, field) if monitor.calc.day else None
+
+
+def _details(monitor: FridgeMonitor) -> dict[str, Any]:
+    result = monitor.result
+    return {
+        "reference_start": monitor.calc.reference_start,
+        "reference": _rounded(result.reference),
+        "current": _rounded(result.current),
+        "change_percent": result.change or None,
+    }
+
+
+def _rounded(values: dict[str, float | None] | None) -> dict[str, Any] | None:
+    if values is None:
+        return None
+    return {k: None if v is None else round(v, 3) for k, v in values.items()}
+
+
+def _reference_kwh(monitor: FridgeMonitor) -> float | None:
+    reference = monitor.result.reference
+    return reference["kwh"] if reference else None
+
+
+SENSORS = (
+    FridgeSensorDescription(
+        key="condition",
+        device_class=SensorDeviceClass.ENUM,
+        options=CONDITIONS,
+        value=lambda m: m.result.condition,
+        attributes=_details,
+    ),
+    FridgeSensorDescription(
+        key="cause",
+        device_class=SensorDeviceClass.ENUM,
+        options=CAUSES,
+        value=lambda m: m.result.cause,
+    ),
+    FridgeSensorDescription(
+        key="extra_consumption",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value=lambda m: m.result.extra_consumption,
+    ),
+    FridgeSensorDescription(
+        key="learning_progress",
+        native_unit_of_measurement=PERCENTAGE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value=lambda m: m.result.progress,
+    ),
+    FridgeSensorDescription(
+        key="reference_consumption",
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value=_reference_kwh,
+    ),
+    FridgeSensorDescription(
+        key="energy_today",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=2,
+        value=lambda m: _day(m, "kwh"),
+    ),
+    FridgeSensorDescription(
+        key="runtime_today",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.HOURS,
+        suggested_display_precision=1,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value=lambda m: round(_day(m, "running_s") or 0),
+    ),
+    FridgeSensorDescription(
+        key="starts_today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value=lambda m: _day(m, "starts"),
+    ),
+    FridgeSensorDescription(
+        key="fridge_openings_today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        requires=CONF_FRIDGE_DOOR,
+        value=lambda m: _day(m, "fridge_openings"),
+    ),
+    FridgeSensorDescription(
+        key="freezer_openings_today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        requires=CONF_FREEZER_DOOR,
+        value=lambda m: _day(m, "freezer_openings"),
+    ),
+    FridgeSensorDescription(
+        key="fridge_warming",
+        native_unit_of_measurement="K/h",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        requires=CONF_FRIDGE_TEMP,
+        value=lambda m: m.calc.rates["fridge"],
+    ),
+    FridgeSensorDescription(
+        key="freezer_warming",
+        native_unit_of_measurement="K/h",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        requires=CONF_FREEZER_TEMP,
+        value=lambda m: m.calc.rates["freezer"],
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: FridgeConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the sensors."""
+    async_add_entities(
+        FridgeSensor(entry.runtime_data, description)
+        for description in SENSORS
+        if description.requires is None or entry.data.get(description.requires)
+    )
+
+
+class FridgeSensor(FridgeEntity, SensorEntity):
+    """Calculated value of an appliance."""
+
+    entity_description: FridgeSensorDescription
+
+    def __init__(
+        self, monitor: FridgeMonitor, description: FridgeSensorDescription
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(monitor, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> Any:
+        """Return the value."""
+        return self.entity_description.value(self.monitor)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the details of the assessment."""
+        if self.entity_description.attributes is None:
+            return None
+        return self.entity_description.attributes(self.monitor)
