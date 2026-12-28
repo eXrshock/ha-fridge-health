@@ -37,6 +37,9 @@
       "openings_today": {
         "default": "mdi:door-open"
       },
+      "open_today": {
+        "default": "mdi:timer-sand"
+      },
       "fridge_warming": {
         "default": "mdi:thermometer-chevron-up"
       },

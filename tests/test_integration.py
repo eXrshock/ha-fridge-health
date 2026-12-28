@@ -123,6 +123,11 @@ async def test_options(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     result = await hass.config_entries.options.async_init(entry.entry_id)
     options = {
         "notify": ["mobile_app_a"],
+        "alerts": ["door"],
+        "door_minutes": 5,
+        "fridge_limit": 10,
+        "freezer_limit": -10,
+        "warm_minutes": 60,
         "notice": 40,
         "warning": 30,
         "threshold": 30,
@@ -188,6 +193,7 @@ async def test_assessment_and_notifications(
                     "watts": 75,
                     "starts": 8,
                     "openings": 20,
+                    "open_minutes": 10,
                     "freezer_rate": 1.6,
                     "fridge_rate": 0.4,
                     "fridge_mean": 7 - cold,
@@ -293,3 +299,69 @@ async def test_impossible_values(
     entry.runtime_data._assess()
     json.dumps(calc.dump(), allow_nan=False)
     assert not [record for record in caplog.records if record.levelname == "ERROR"]
+
+
+async def test_door_and_temperature_alerts(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test the messages for an open door and a warm freezer."""
+    calls = async_mock_service(hass, "notify", "mobile_app_a")
+
+    async def wait(minutes: int) -> None:
+        for _ in range(minutes):
+            freezer.tick(60)
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+
+    # Short openings are fine
+    set_states(hass, door="on")
+    await wait(4)
+    set_states(hass)
+    await wait(4)
+    assert not calls
+    set_states(hass, door="on")
+    await wait(6)
+    assert value(hass, "door_open_too_long") == "on"
+    assert len(calls) == 1
+    assert "5 minutes" in calls[0].data["message"]
+    assert calls[0].data["data"]["priority"] == "high"
+    set_states(hass)
+    await hass.async_block_till_done()
+    assert value(hass, "door_open_too_long") == "off"
+    assert calls[1].data["message"] == "clear_notification"
+    assert float(value(hass, "open_today")) == pytest.approx(10, abs=1)
+
+    attributes = {"unit_of_measurement": "°C"}
+    hass.states.async_set("sensor.freezer", "-5", attributes)
+    await wait(59)
+    assert len(calls) == 2
+    await wait(2)
+    assert value(hass, "freezer_too_warm") == "on"
+    assert value(hass, "fridge_too_warm") == "off"
+    assert "-5" in calls[2].data["message"]
+    # An unavailable sensor ends the alert
+    hass.states.async_set("sensor.freezer", "unavailable")
+    await hass.async_block_till_done()
+    assert value(hass, "freezer_too_warm") == "off"
+
+
+async def test_alerts_can_be_turned_off(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that the entity works without a message."""
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "alerts": []}
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    calls = async_mock_service(hass, "notify", "mobile_app_a")
+    set_states(hass, door="on")
+    for _ in range(7):
+        freezer.tick(60)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert value(hass, "door_open_too_long") == "on"
+    assert not calls
+    set_states(hass)
+    await hass.async_block_till_done()
+    assert not calls

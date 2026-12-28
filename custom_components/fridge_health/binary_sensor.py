@@ -9,11 +9,28 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import (
+    CONF_FREEZER_DOOR,
+    CONF_FREEZER_TEMP,
+    CONF_FRIDGE_DOOR,
+    CONF_FRIDGE_TEMP,
+    CONF_SHARED_DOOR,
+)
 from .entity import FridgeEntity
 from .logic import BETTER_THAN_REFERENCE, GOOD, NOTICE, WARNING
 from .monitor import FridgeConfigEntry, FridgeMonitor
 
 PARALLEL_UPDATES = 0
+
+ALERT_SENSORS = (
+    (
+        "door",
+        "door_open_too_long",
+        (CONF_FRIDGE_DOOR, CONF_FREEZER_DOOR, CONF_SHARED_DOOR),
+    ),
+    ("fridge_warm", "fridge_too_warm", (CONF_FRIDGE_TEMP,)),
+    ("freezer_warm", "freezer_too_warm", (CONF_FREEZER_TEMP,)),
+)
 
 
 async def async_setup_entry(
@@ -22,9 +39,33 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the binary sensors."""
-    async_add_entities(
-        [CompressorSensor(entry.runtime_data), ProblemSensor(entry.runtime_data)]
+    monitor = entry.runtime_data
+    entities: list[BinarySensorEntity] = [
+        CompressorSensor(monitor),
+        ProblemSensor(monitor),
+    ]
+    entities.extend(
+        AlertSensor(monitor, alert, key)
+        for alert, key, sources in ALERT_SENSORS
+        if any(entry.data.get(source) for source in sources)
     )
+    async_add_entities(entities)
+
+
+class AlertSensor(FridgeEntity, BinarySensorEntity):
+    """On while a door is open for too long or a compartment is too warm."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, monitor: FridgeMonitor, alert: str, key: str) -> None:
+        """Initialize the sensor."""
+        super().__init__(monitor, key)
+        self._alert = alert
+
+    @property
+    def is_on(self) -> bool:
+        """Return if the alert is active."""
+        return self._alert in self.monitor.alerts
 
 
 class CompressorSensor(FridgeEntity, BinarySensorEntity):

@@ -37,7 +37,8 @@ By itself, the reference **only ever gets better, never worse**. Otherwise slow 
 
 - A changed thermostat is confirmed after 3 days. Small steps can go unnoticed.
 - Single days, for example with fast cooling, and days with missing data are skipped.
-- Defrosting is detected when the freezer rises above 0 °C. That day and the next are skipped.
+- Defrosting is detected when the freezer stays above 0 °C for an hour. That day and the next are skipped.
+- Loading food causes no false alarm: single days do not count in the comparison, and days on which the door was open for a very long time are not used as a reference.
 - A better reference is only used if fewer door openings, a warmer inside or a different room temperature do not explain the lower consumption.
 
 | Condition | Meaning |
@@ -49,9 +50,21 @@ By itself, the reference **only ever gets better, never worse**. Otherwise slow 
 | Warning | 30 % or more above the reference |
 | Room too warm or too cold | Room differs by more than 3 °C from the reference, no assessment |
 
+### Immediate messages
+
+| Message | Default |
+|---|---|
+| Door is open | after 5 minutes |
+| Fridge too warm | above 10 °C for 60 minutes |
+| Freezer too warm | above -10 °C for 60 minutes |
+
+Choose the phones, the messages and the limits in the options. The message disappears when the door is closed or the temperature is fine again. Each of them is also available as a binary sensor.
+
+### Possible causes
+
 | Possible cause | Derived from |
 |---|---|
-| Door is opened more often | 30 % more door openings |
+| Door is opened more often or longer | 30 % more openings, or open 50 % longer |
 | Fridge or freezer door seal | That compartment warms up 25 % faster while the compressor is off |
 | Ice or dirty condenser | Higher consumption without one of the signs above |
 | Cools poorly | Longer runtime, but warmer inside |
@@ -110,7 +123,7 @@ Delete the entry of *Fridge Health* under *Devices & services*. This also delete
 
 Use at your own risk. The software is provided without any warranty, and the author is not liable for damage such as spoiled food, defective appliances or energy costs, as far as the law allows. The messages are only hints and can be wrong or missing.
 
-**This integration is not a safety device.** It does not replace a temperature alarm for food or medicine, nor an inspection by a professional. This is a private project without any connection to appliance manufacturers, Home Assistant or Anthropic.
+**This integration is not a safety device.** Its messages do not replace a separate temperature alarm for food or medicine, nor an inspection by a professional. This is a private project without any connection to appliance manufacturers, Home Assistant or Anthropic.
 
 ### License
 
@@ -144,7 +157,8 @@ Von selbst wird die Referenz **nur besser, nie schlechter**. Sonst würde schlei
 
 - Ein verstellter Regler gilt nach 3 Tagen als sicher. Kleine Schritte können unbemerkt bleiben.
 - Einzelne Tage, zum Beispiel mit Schnellkühlen, und Tage mit fehlenden Daten zählen nicht.
-- Abtauen wird erkannt, wenn das Eisfach über 0 °C steigt. Dieser und der nächste Tag zählen nicht.
+- Abtauen wird erkannt, wenn das Eisfach eine Stunde lang über 0 °C bleibt. Dieser und der nächste Tag zählen nicht.
+- Einräumen löst keinen Fehlalarm aus: Einzelne Tage zählen im Vergleich nicht, und Tage mit sehr lange geöffneter Tür kommen nicht in die Referenz.
 - Eine bessere Referenz gilt nur, wenn weniger Türöffnungen, höhere Innentemperaturen oder eine andere Raumtemperatur den geringeren Verbrauch nicht erklären.
 
 | Zustand | Bedeutung |
@@ -156,9 +170,21 @@ Von selbst wird die Referenz **nur besser, nie schlechter**. Sonst würde schlei
 | Warnung | Mindestens 30 % über der Referenz |
 | Raum zu warm oder zu kalt | Raum weicht um mehr als 3 °C von der Referenz ab, keine Bewertung |
 
+### Sofort-Meldungen
+
+| Meldung | Voreinstellung |
+|---|---|
+| Tür steht offen | nach 5 Minuten |
+| Kühlfach zu warm | über 10 °C für 60 Minuten |
+| Eisfach zu warm | über -10 °C für 60 Minuten |
+
+Handys, Meldungen und Grenzwerte werden in den Optionen ausgewählt. Die Meldung verschwindet, wenn die Tür zu ist oder die Temperatur wieder stimmt. Jede davon gibt es auch als Binärsensor.
+
+### Mögliche Ursachen
+
 | Verdacht | Abgeleitet aus |
 |---|---|
-| Tür wird öfter geöffnet | 30 % mehr Türöffnungen |
+| Tür wird öfter oder länger geöffnet | 30 % mehr Öffnungen oder 50 % länger offen |
 | Dichtung Kühlfach oder Eisfach | Das Fach wird in den Laufpausen 25 % schneller warm |
 | Eis oder Kühlkörper verschmutzt | Mehrverbrauch ohne eines der Anzeichen darüber |
 | Kühlt schlecht | Längere Laufzeit, aber innen wärmer |
@@ -217,7 +243,7 @@ Den Eintrag *Fridge Health* unter *Geräte & Dienste* löschen. Dabei werden auc
 
 Nutzung auf eigene Gefahr. Die Software wird ohne Gewährleistung bereitgestellt. Für Schäden wie verdorbene Lebensmittel, defekte Geräte oder Stromkosten wird nicht gehaftet, soweit das gesetzlich zulässig ist. Die Meldungen sind nur Hinweise und können falsch sein oder ausbleiben.
 
-**Diese Integration ist keine Sicherheitseinrichtung.** Sie ersetzt weder einen Temperaturalarm für Lebensmittel oder Medikamente noch die Prüfung durch eine Fachkraft. Dies ist ein privates Projekt ohne Verbindung zu Geräteherstellern, Home Assistant oder Anthropic.
+**Diese Integration ist keine Sicherheitseinrichtung.** Ihre Meldungen ersetzen weder einen eigenen Temperaturalarm für Lebensmittel oder Medikamente noch die Prüfung durch eine Fachkraft. Dies ist ein privates Projekt ohne Verbindung zu Geräteherstellern, Home Assistant oder Anthropic.
 
 ### Lizenz
 

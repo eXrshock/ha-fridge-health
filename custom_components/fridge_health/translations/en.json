@@ -54,13 +54,20 @@
         "title": "Options",
         "data": {
           "notify": "Notify",
+          "alerts": "Messages",
+          "door_minutes": "Door open for longer than",
+          "fridge_limit": "Fridge too warm above",
+          "freezer_limit": "Freezer too warm above",
+          "warm_minutes": "Too warm for longer than",
           "notice": "Notice from",
           "warning": "Warning from",
           "threshold": "Compressor is running above",
           "correction": "Correction per degree of room temperature"
         },
         "data_description": {
-          "notify": "Phones that get a message on a notice or warning.",
+          "notify": "Phones that get messages.",
+          "alerts": "Choose what to be notified about.",
+          "warm_minutes": "Prevents messages while loading food.",
           "notice": "Additional consumption compared to the reference.",
           "correction": "How much more energy is expected per degree in a warmer room."
         }
@@ -68,6 +75,16 @@
     },
     "error": {
       "warning_too_low": "The warning must be higher than the notice"
+    }
+  },
+  "selector": {
+    "alerts": {
+      "options": {
+        "condition": "Notice and warning about wear",
+        "info": "Information, for example a changed thermostat",
+        "door": "Door is open",
+        "warm": "Too warm inside"
+      }
     }
   },
   "issues": {
@@ -93,7 +110,7 @@
         "name": "Possible cause",
         "state": {
           "none": "None",
-          "door_opened_more": "Door is opened more often",
+          "door_opened_more": "Door is opened more or longer",
           "fridge_seal": "Fridge door seal",
           "freezer_seal": "Freezer door seal",
           "ice_or_condenser": "Ice or dirty condenser",
@@ -124,6 +141,9 @@
       "freezer_openings_today": {
         "name": "Freezer door openings today"
       },
+      "open_today": {
+        "name": "Door open today"
+      },
       "openings_today": {
         "name": "Door openings today"
       },
@@ -140,6 +160,15 @@
       },
       "problem": {
         "name": "Problem"
+      },
+      "door_open_too_long": {
+        "name": "Door open too long"
+      },
+      "fridge_too_warm": {
+        "name": "Fridge too warm"
+      },
+      "freezer_too_warm": {
+        "name": "Freezer too warm"
       }
     },
     "button": {

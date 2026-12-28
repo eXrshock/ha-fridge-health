@@ -165,6 +165,66 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(len(day.freezer_rates), 2)
         self.assertEqual(day.close(86400)["openings"], 1)
 
+    def record(self, number, **values):
+        day = datetime(2026, 1, 1, tzinfo=TZ) + timedelta(days=number)
+        return {
+            "date": day.date().isoformat(),
+            "valid": True,
+            "point": None,
+            "defrosted": False,
+            "kwh": 0.65,
+            "room": 21,
+            "duty": 33,
+            "watts": 75,
+            "openings": 20,
+            "open_minutes": 10,
+            "freezer_rate": 1.6,
+            "fridge_rate": 0.4,
+            "fridge_mean": 7,
+            "fridge_min": 6.5,
+            "freezer_mean": -19,
+            "freezer_min": -20,
+            **values,
+        }
+
+    def records(self, *groups):
+        calc = logic.Calculator()
+        calc.start = "2025-12-31"
+        number = 0
+        for count, values in groups:
+            for _ in range(count):
+                calc.add_record(self.record(number, **values))
+                number += 1
+        return calc
+
+    def test_shopping_day(self):
+        shopping = {"kwh": 1.1, "open_minutes": 45}
+        calc = self.records((5, {}), (1, shopping), (9, {}))
+        reference = calc.assess().reference
+        self.assertAlmostEqual(reference["kwh"], 0.65)
+        calc = self.records((14, {}), (3, {}), (1, shopping), (3, {}))
+        self.assertEqual(calc.assess().condition, logic.GOOD)
+
+    def test_door_open_longer(self):
+        calc = self.records((14, {}), (7, {"kwh": 0.8, "open_minutes": 25}))
+        self.assertEqual(calc.assess().cause, logic.CAUSE_DOOR)
+
+    def test_data_of_older_version(self):
+        calc = self.records((14, {}))
+        for record in calc.records:
+            del record["open_minutes"]
+        del calc.references["1"]["values"]["open_minutes"]
+        for number in range(14, 21):
+            calc.add_record(self.record(number, kwh=0.8))
+        self.assertEqual(calc.assess().cause, logic.CAUSE_ICE)
+
+    def test_short_warm_moment_is_no_defrost(self):
+        sim = Simulation()
+        sim.run(1.5)
+        sim.run(0.03, freezer=3)
+        sim.run(1)
+        self.assertFalse(any(day["defrosted"] for day in sim.calc.records))
+
     def test_slow_degradation_is_not_learned(self):
         sim = self.reference()
         for step in range(1, 13):

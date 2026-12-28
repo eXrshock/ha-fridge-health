@@ -17,11 +17,16 @@ from homeassistant.helpers import selector
 import probatio
 
 from .const import (
+    ALERTS,
+    CONF_ALERTS,
     CONF_CORRECTION,
+    CONF_DOOR_MINUTES,
     CONF_ENERGY,
     CONF_FREEZER_DOOR,
+    CONF_FREEZER_LIMIT,
     CONF_FREEZER_TEMP,
     CONF_FRIDGE_DOOR,
+    CONF_FRIDGE_LIMIT,
     CONF_FRIDGE_TEMP,
     CONF_NOTICE,
     CONF_NOTIFY,
@@ -29,6 +34,7 @@ from .const import (
     CONF_ROOM,
     CONF_SHARED_DOOR,
     CONF_THRESHOLD,
+    CONF_WARM_MINUTES,
     CONF_WARNING,
     DEFAULTS,
     DOMAIN,
@@ -155,6 +161,15 @@ class FridgeHealthOptionsFlow(OptionsFlowWithReload):
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )
                 ),
+                probatio.Optional(CONF_ALERTS, default=[]): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=ALERTS, multiple=True, translation_key="alerts"
+                    )
+                ),
+                probatio.Required(CONF_DOOR_MINUTES): _number(1, 60, "min"),
+                probatio.Required(CONF_FRIDGE_LIMIT): _number(4, 20, "°C"),
+                probatio.Required(CONF_FREEZER_LIMIT): _number(-25, 0, "°C"),
+                probatio.Required(CONF_WARM_MINUTES): _number(5, 240, "min"),
                 probatio.Required(CONF_NOTICE): _number(5, 100, PERCENTAGE),
                 probatio.Required(CONF_WARNING): _number(10, 200, PERCENTAGE),
                 probatio.Required(CONF_THRESHOLD): _number(5, 500, "W"),

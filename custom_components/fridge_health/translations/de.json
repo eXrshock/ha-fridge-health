@@ -54,13 +54,20 @@
         "title": "Optionen",
         "data": {
           "notify": "Benachrichtigen",
+          "alerts": "Meldungen",
+          "door_minutes": "Tür offen länger als",
+          "fridge_limit": "Kühlfach zu warm ab",
+          "freezer_limit": "Eisfach zu warm ab",
+          "warm_minutes": "Zu warm länger als",
           "notice": "Hinweis ab",
           "warning": "Warnung ab",
           "threshold": "Kompressor läuft ab",
           "correction": "Korrektur je Grad Raumtemperatur"
         },
         "data_description": {
-          "notify": "Handys, die bei Hinweis oder Warnung eine Meldung bekommen.",
+          "notify": "Handys, die Meldungen bekommen.",
+          "alerts": "Wähle aus, worüber du informiert werden willst.",
+          "warm_minutes": "Verhindert Meldungen beim Einräumen.",
           "notice": "Mehrverbrauch gegenüber der Referenz.",
           "correction": "So viel mehr Verbrauch gilt je Grad in einem wärmeren Raum als normal."
         }
@@ -68,6 +75,16 @@
     },
     "error": {
       "warning_too_low": "Die Warnung muss über dem Hinweis liegen"
+    }
+  },
+  "selector": {
+    "alerts": {
+      "options": {
+        "condition": "Hinweis und Warnung zum Verschleiß",
+        "info": "Infos, zum Beispiel verstellter Regler",
+        "door": "Tür steht offen",
+        "warm": "Innen zu warm"
+      }
     }
   },
   "issues": {
@@ -93,7 +110,7 @@
         "name": "Verdacht",
         "state": {
           "none": "Keiner",
-          "door_opened_more": "Tür wird öfter geöffnet",
+          "door_opened_more": "Tür öfter oder länger offen",
           "fridge_seal": "Dichtung Kühlfach",
           "freezer_seal": "Dichtung Eisfach",
           "ice_or_condenser": "Eis oder Kühlkörper verschmutzt",
@@ -124,6 +141,9 @@
       "freezer_openings_today": {
         "name": "Türöffnungen Eisfach heute"
       },
+      "open_today": {
+        "name": "Tür offen heute"
+      },
       "openings_today": {
         "name": "Türöffnungen heute"
       },
@@ -140,6 +160,15 @@
       },
       "problem": {
         "name": "Problem"
+      },
+      "door_open_too_long": {
+        "name": "Tür zu lange offen"
+      },
+      "fridge_too_warm": {
+        "name": "Kühlfach zu warm"
+      },
+      "freezer_too_warm": {
+        "name": "Eisfach zu warm"
       }
     },
     "button": {

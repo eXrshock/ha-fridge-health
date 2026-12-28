@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0
+
+**English**
+
+- Messages for a door that stays open and for a fridge or freezer that is too warm, with adjustable limits
+- Choose which messages you want
+- Measures how long the door is open and uses it for the possible cause
+- Days with a very long open door are not used as a reference
+- Defrosting is only detected after one hour above 0 °C
+
+**Deutsch**
+
+- Meldungen für eine offene Tür und ein zu warmes Kühl- oder Eisfach, mit einstellbaren Grenzen
+- Auswählbar, welche Meldungen kommen
+- Misst, wie lange die Tür offen ist, und nutzt das für den Verdacht
+- Tage mit sehr lange geöffneter Tür kommen nicht in die Referenz
+- Abtauen wird erst nach einer Stunde über 0 °C erkannt
+
 ## 0.3.0
 
 - New field for one contact that monitors both doors / Neues Feld für einen Kontakt, der beide Türen überwacht

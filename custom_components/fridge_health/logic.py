@@ -34,6 +34,11 @@ BETTER_ROOM_DIFFERENCE = 2.0
 BETTER_MIN_OPENINGS = -25
 BETTER_MAX_WARMER = 1.0
 DEFROST_TEMPERATURE = 0.0
+DEFROST_SECONDS = 3600
+DOOR_MORE_OPENINGS = 30
+DOOR_LONGER_OPEN = 50
+DOOR_MIN_EXTRA_MINUTES = 5
+UNUSUAL_OPEN_MINUTES = 30
 
 LEARNING = "learning"
 GOOD = "good"
@@ -77,7 +82,15 @@ type Values = dict[str, float | None]
 PARTS = ("fridge", "freezer")
 # One contact that cannot tell which of the two doors is open
 SHARED = "shared"
-CHANGES = ("kwh", "duty", "watts", "openings", "freezer_rate", "fridge_rate")
+CHANGES = (
+    "kwh",
+    "duty",
+    "watts",
+    "openings",
+    "open_minutes",
+    "freezer_rate",
+    "fridge_rate",
+)
 METRICS = (
     *CHANGES,
     "room",
@@ -118,6 +131,9 @@ class Day:
     fridge_openings: int = 0
     freezer_openings: int = 0
     shared_openings: int = 0
+    open_s: float = 0
+    has_door: bool = False
+    above_zero_s: float = 0
     defrosted: bool = False
     temp_sum: dict[str, float] = field(default_factory=dict)
     temp_s: dict[str, float] = field(default_factory=dict)
@@ -150,6 +166,7 @@ class Day:
             "openings": self.fridge_openings
             + self.freezer_openings
             + self.shared_openings,
+            "open_minutes": round(self.open_s / 60, 1) if self.has_door else None,
             "freezer_rate": mean(self.freezer_rates),
             "fridge_rate": mean(self.fridge_rates),
             **{
@@ -187,7 +204,8 @@ def _summary(days: list[dict[str, Any]]) -> Values:
 def _changes(current: Values, ref: Values) -> dict[str, int | None]:
     changes: dict[str, int | None] = {}
     for metric in CHANGES:
-        old, new = ref[metric], current[metric]
+        # Older references do not know every value
+        old, new = ref.get(metric), current.get(metric)
         changes[metric] = (
             None if not old or old < 0 or new is None else round((new / old - 1) * 100)
         )
@@ -279,6 +297,16 @@ class Calculator:
             if (value := self.temps[part]) is not None:
                 day.temp_s[part] = day.temp_s.get(part, 0) + seconds
                 day.temp_sum[part] = day.temp_sum.get(part, 0) + value * seconds
+        if any(state is not None for state in self._door_open.values()):
+            day.has_door = True
+        if self.door_open:
+            day.open_s += seconds
+        freezer = self.temps["freezer"]
+        if freezer is not None and freezer > DEFROST_TEMPERATURE:
+            # Warm food next to the sensor does not count as defrosting
+            day.above_zero_s += seconds
+            if day.above_zero_s >= DEFROST_SECONDS:
+                day.defrosted = True
 
     # Inputs ----------------------------------------------------------------
     def set_compressor(self, running: bool | None, now: datetime) -> None:
@@ -316,8 +344,11 @@ class Calculator:
         if value is None or self.day is None:
             return
         self.day.temp_min[part] = min(value, self.day.temp_min.get(part, value))
-        if part == "freezer" and value > DEFROST_TEMPERATURE:
-            self.day.defrosted = True
+
+    @property
+    def door_open(self) -> bool:
+        """Return if any door is open."""
+        return any(self._door_open.values())
 
     def set_door(self, part: str, is_open: bool | None, now: datetime) -> None:
         """Handle a new door state."""
@@ -499,8 +530,20 @@ class Calculator:
             # Days with ice are no good reference
             if self.last_defrost is None or day["date"] > self.last_defrost
         ]
+        days = self._usual(days)
         if len(days) >= REFERENCE_DAYS:
             self._set_reference(days[:REFERENCE_DAYS])
+
+    @staticmethod
+    def _usual(days: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Leave out days on which the door was open for an unusually long time."""
+        known = [
+            day["open_minutes"] for day in days if day.get("open_minutes") is not None
+        ]
+        if not known:
+            return days
+        limit = max(UNUSUAL_OPEN_MINUTES, 3 * median(known))
+        return [day for day in days if (day.get("open_minutes") or 0) <= limit]
 
     def _set_reference(self, days: list[dict[str, Any]]) -> None:
         self.references[self.point] = {
@@ -538,7 +581,8 @@ class Calculator:
         ):
             return
         current = _summary(days)
-        openings = _changes(current, ref)["openings"]
+        change = _changes(current, ref)
+        openings = change["openings"]
         warmer = [
             current[key] - ref[key]
             for key in ("fridge_mean", "freezer_mean")
@@ -547,6 +591,7 @@ class Calculator:
         if (
             openings is None
             or openings < BETTER_MIN_OPENINGS
+            or (change["open_minutes"] or 0) < 2 * BETTER_MIN_OPENINGS
             or not warmer
             or max(warmer) > BETTER_MAX_WARMER
         ):
@@ -555,6 +600,15 @@ class Calculator:
         self._event(EVENT_IMPROVED, today, change=extra)
 
     # Assessment ------------------------------------------------------------
+    @staticmethod
+    def _door_explains(current: Values, ref: Values, change: dict[str, Any]) -> bool:
+        if (change["openings"] or 0) >= DOOR_MORE_OPENINGS:
+            return True
+        extra = (current.get("open_minutes") or 0) - (ref.get("open_minutes") or 0)
+        return (change["open_minutes"] or 0) >= DOOR_LONGER_OPEN and (
+            extra >= DOOR_MIN_EXTRA_MINUTES
+        )
+
     def assess(self) -> Assessment:
         """Compare the latest valid days with the reference."""
         entry = self.references.get(self.point)
@@ -571,7 +625,9 @@ class Calculator:
                 for day in self._days(self.point)
                 if self.last_defrost is None or day["date"] > self.last_defrost
             ]
-            return Assessment(LEARNING, days=min(len(days), REFERENCE_DAYS))
+            return Assessment(
+                LEARNING, days=min(len(self._usual(days)), REFERENCE_DAYS)
+            )
         ref = entry["values"]
         recent = self._recent(COMPARE_DAYS)
         count = REFERENCE_DAYS + len(recent)
@@ -594,7 +650,7 @@ class Calculator:
 
         cause = CAUSE_NONE
         if condition in (NOTICE, WARNING):
-            if (change["openings"] or 0) >= 30:
+            if self._door_explains(current, ref, change):
                 cause = CAUSE_DOOR
             elif (change["fridge_rate"] or 0) >= 25:
                 cause = CAUSE_FRIDGE_SEAL

@@ -36,11 +36,19 @@ from homeassistant.util.unit_conversion import (
 )
 
 from .const import (
+    ALERT_CONDITION,
+    ALERT_DOOR,
+    ALERT_INFO,
+    ALERT_WARM,
+    CONF_ALERTS,
     CONF_CORRECTION,
+    CONF_DOOR_MINUTES,
     CONF_ENERGY,
     CONF_FREEZER_DOOR,
+    CONF_FREEZER_LIMIT,
     CONF_FREEZER_TEMP,
     CONF_FRIDGE_DOOR,
+    CONF_FRIDGE_LIMIT,
     CONF_FRIDGE_TEMP,
     CONF_NOTICE,
     CONF_NOTIFY,
@@ -48,6 +56,7 @@ from .const import (
     CONF_ROOM,
     CONF_SHARED_DOOR,
     CONF_THRESHOLD,
+    CONF_WARM_MINUTES,
     CONF_WARNING,
     DEFAULTS,
     DOMAIN,
@@ -64,6 +73,7 @@ from .logic import (
     WARNING,
     Assessment,
     Calculator,
+    elapsed,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -89,11 +99,18 @@ MESSAGES = {
         NOTICE: "Notice",
         WARNING: "Warning",
         "text": "Uses {extra} % more energy than in the reference. Possible cause: {cause}",
-        "door_opened_more": "door is opened more often",
+        "door_opened_more": "door is opened more often or longer",
         "fridge_seal": "check the fridge door seal",
         "freezer_seal": "check the freezer door seal",
         "ice_or_condenser": "ice in the freezer or a dirty condenser",
         "info": "Info",
+        "door": "Door is open",
+        "door_text": "The door has been open for {minutes} minutes.",
+        "fridge_warm": "Fridge too warm",
+        "freezer_warm": "Freezer too warm",
+        "warm_text": "It has been warmer than {limit} °C inside for {minutes} minutes, "
+        "now {value} °C.",
+        "warm_defrost": " This is normal while defrosting.",
         "poor_cooling": "The compressor runs longer, but it gets warmer inside. "
         "Please check the appliance and the food.",
         EVENT_COLDER: "It is now about {change} °C colder inside. Was the thermostat "
@@ -107,11 +124,18 @@ MESSAGES = {
         NOTICE: "Hinweis",
         WARNING: "Warnung",
         "text": "Braucht {extra} % mehr Strom als in der Referenz. Verdacht: {cause}",
-        "door_opened_more": "Tür wird öfter geöffnet",
+        "door_opened_more": "Tür ist öfter oder länger offen",
         "fridge_seal": "Dichtung am Kühlfach prüfen",
         "freezer_seal": "Dichtung am Eisfach prüfen",
         "ice_or_condenser": "Eis im Eisfach oder Kühlkörper verschmutzt",
         "info": "Info",
+        "door": "Tür steht offen",
+        "door_text": "Die Tür ist seit {minutes} Minuten offen.",
+        "fridge_warm": "Kühlfach zu warm",
+        "freezer_warm": "Eisfach zu warm",
+        "warm_text": "Innen ist es seit {minutes} Minuten wärmer als {limit} °C, "
+        "jetzt {value} °C.",
+        "warm_defrost": " Beim Abtauen ist das normal.",
         "poor_cooling": "Der Kompressor läuft länger, trotzdem wird es innen wärmer. "
         "Bitte Gerät und Lebensmittel prüfen.",
         EVENT_COLDER: "Innen ist es jetzt etwa {change} °C kälter. Wurde der Regler "
@@ -122,6 +146,11 @@ MESSAGES = {
         "jetzt die neue Referenz.",
     },
 }
+
+
+def _above(value: float | None, limit: float) -> bool:
+    return value is not None and value > limit
+
 
 type FridgeConfigEntry = ConfigEntry[FridgeMonitor]
 
@@ -160,6 +189,8 @@ class FridgeMonitor:
         self._listeners: set[Callable[[], None]] = set()
         self._unavailable: set[str] = set()
         self._missing: dict[str, int] = {}
+        self._alert_since: dict[str, datetime] = {}
+        self.alerts: set[str] = set()
 
     async def async_start(self) -> None:
         """Load saved data and start listening."""
@@ -184,6 +215,7 @@ class FridgeMonitor:
                 self._read(key, moment)
             if closed:
                 self._assess()
+            self._check_alerts(moment)
             self._update_entities()
 
         @callback
@@ -195,6 +227,7 @@ class FridgeMonitor:
                 self.async_save()
             for entity_id in entities:
                 self._check_missing(entity_id)
+            self._check_alerts(moment)
             self._update_entities()
 
         @callback
@@ -306,13 +339,78 @@ class FridgeMonitor:
                 part = "fridge" if key == CONF_FRIDGE_TEMP else "freezer"
                 self.calc.set_temperature(part, value)
 
+    # Immediate alerts ------------------------------------------------------
+    @callback
+    def _check_alerts(self, now: datetime) -> None:
+        """Check for an open door and for compartments that are too warm."""
+        options = self.options
+        temps = self.calc.temps
+        texts = self._texts()
+        for alert, kind, active, minutes in (
+            (
+                "door",
+                ALERT_DOOR,
+                self.calc.door_open,
+                options[CONF_DOOR_MINUTES],
+            ),
+            (
+                "fridge_warm",
+                ALERT_WARM,
+                _above(temps["fridge"], options[CONF_FRIDGE_LIMIT]),
+                options[CONF_WARM_MINUTES],
+            ),
+            (
+                "freezer_warm",
+                ALERT_WARM,
+                _above(temps["freezer"], options[CONF_FREEZER_LIMIT]),
+                options[CONF_WARM_MINUTES],
+            ),
+        ):
+            if not active:
+                self._alert_since.pop(alert, None)
+                if alert in self.alerts:
+                    self.alerts.discard(alert)
+                    if kind in options[CONF_ALERTS]:
+                        self._notify(alert, None, "clear_notification", "", "")
+                continue
+            since = self._alert_since.setdefault(alert, now)
+            if alert in self.alerts or elapsed(since, now) < minutes * 60:
+                continue
+            self.alerts.add(alert)
+            if kind not in options[CONF_ALERTS]:
+                continue
+            if alert == "door":
+                message = texts["door_text"].format(minutes=round(minutes))
+                icon = "mdi:door-open"
+            else:
+                part = alert.removesuffix("_warm")
+                limit = options[
+                    CONF_FRIDGE_LIMIT if part == "fridge" else CONF_FREEZER_LIMIT
+                ]
+                message = texts["warm_text"].format(
+                    minutes=round(minutes),
+                    limit=round(limit),
+                    value=round(temps[part] or 0, 1),
+                )
+                if part == "freezer":
+                    message += texts["warm_defrost"]
+                icon = "mdi:thermometer-alert"
+            self._notify(alert, texts[alert], message, "#D32F2F", icon, urgent=True)
+
+    def _texts(self) -> dict[str, str]:
+        return MESSAGES.get(self.hass.config.language[:2], MESSAGES["en"])
+
     # Assessment ------------------------------------------------------------
     @callback
     def _assess(self) -> None:
         self.result = result = self.calc.assess()
-        texts = MESSAGES.get(self.hass.config.language[:2], MESSAGES["en"])
+        texts = self._texts()
         for event in self.calc.new_events:
-            if event["type"] in (EVENT_COLDER, EVENT_WARMER, EVENT_IMPROVED):
+            if ALERT_INFO in self.options[CONF_ALERTS] and event["type"] in (
+                EVENT_COLDER,
+                EVENT_WARMER,
+                EVENT_IMPROVED,
+            ):
                 message = texts[event["type"]].format(
                     change=round(abs(event["change"]))
                 )
@@ -322,7 +420,11 @@ class FridgeMonitor:
         condition = result.condition
         if condition in (NOTICE, WARNING):
             # Notify when it starts and when a notice becomes a warning
-            if condition != self._notified and self._notified != WARNING:
+            if (
+                ALERT_CONDITION in self.options[CONF_ALERTS]
+                and condition != self._notified
+                and self._notified != WARNING
+            ):
                 if result.cause == EVENT_POOR_COOLING:
                     message = texts[result.cause]
                 else:
@@ -344,26 +446,30 @@ class FridgeMonitor:
 
     @callback
     def _notify(
-        self, tag: str, title: str, message: str, color: str, icon: str
+        self,
+        tag: str,
+        title: str | None,
+        message: str,
+        color: str,
+        icon: str,
+        *,
+        urgent: bool = False,
     ) -> None:
+        """Send a message to all chosen phones, or clear it if there is no title."""
+        data: dict[str, Any] = {"tag": f"{DOMAIN}_{self.entry.entry_id}_{tag}"}
+        payload: dict[str, Any] = {"message": message, "data": data}
+        if title is not None:
+            payload["title"] = f"{self.entry.title}: {title}"
+            data.update(color=color, notification_icon=icon)
+        if urgent:
+            # Show it immediately, even if the phone is idle
+            data.update(ttl=0, priority="high")
         for service in self.options[CONF_NOTIFY]:
             if not self.hass.services.has_service("notify", service):
                 _LOGGER.warning("Notify action notify.%s does not exist", service)
                 continue
             self.hass.async_create_task(
-                self.hass.services.async_call(
-                    "notify",
-                    service,
-                    {
-                        "title": f"{self.entry.title}: {title}",
-                        "message": message,
-                        "data": {
-                            "tag": f"{DOMAIN}_{self.entry.entry_id}_{tag}",
-                            "color": color,
-                            "notification_icon": icon,
-                        },
-                    },
-                )
+                self.hass.services.async_call("notify", service, payload)
             )
 
     # Controls --------------------------------------------------------------

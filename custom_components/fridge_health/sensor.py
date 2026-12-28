@@ -41,7 +41,7 @@ class FridgeSensorDescription(SensorEntityDescription):
 
     value: Callable[[FridgeMonitor], Any]
     attributes: Callable[[FridgeMonitor], dict[str, Any]] | None = None
-    requires: str | None = None
+    requires: tuple[str, ...] = ()
 
 
 def _day(monitor: FridgeMonitor, field: str) -> float | None:
@@ -131,27 +131,37 @@ SENSORS = (
     FridgeSensorDescription(
         key="fridge_openings_today",
         state_class=SensorStateClass.TOTAL_INCREASING,
-        requires=CONF_FRIDGE_DOOR,
+        requires=(CONF_FRIDGE_DOOR,),
         value=lambda m: _day(m, "fridge_openings"),
     ),
     FridgeSensorDescription(
         key="freezer_openings_today",
         state_class=SensorStateClass.TOTAL_INCREASING,
-        requires=CONF_FREEZER_DOOR,
+        requires=(CONF_FREEZER_DOOR,),
         value=lambda m: _day(m, "freezer_openings"),
     ),
     FridgeSensorDescription(
         key="openings_today",
         state_class=SensorStateClass.TOTAL_INCREASING,
-        requires=CONF_SHARED_DOOR,
+        requires=(CONF_SHARED_DOOR,),
         value=lambda m: _day(m, "shared_openings"),
+    ),
+    FridgeSensorDescription(
+        key="open_today",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.MINUTES,
+        suggested_display_precision=0,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        requires=(CONF_FRIDGE_DOOR, CONF_FREEZER_DOOR, CONF_SHARED_DOOR),
+        value=lambda m: round(_day(m, "open_s") or 0),
     ),
     FridgeSensorDescription(
         key="fridge_warming",
         native_unit_of_measurement="K/h",
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
-        requires=CONF_FRIDGE_TEMP,
+        requires=(CONF_FRIDGE_TEMP,),
         value=lambda m: m.calc.rates["fridge"],
     ),
     FridgeSensorDescription(
@@ -159,7 +169,7 @@ SENSORS = (
         native_unit_of_measurement="K/h",
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
-        requires=CONF_FREEZER_TEMP,
+        requires=(CONF_FREEZER_TEMP,),
         value=lambda m: m.calc.rates["freezer"],
     ),
 )
@@ -174,7 +184,8 @@ async def async_setup_entry(
     async_add_entities(
         FridgeSensor(entry.runtime_data, description)
         for description in SENSORS
-        if description.requires is None or entry.data.get(description.requires)
+        if not description.requires
+        or any(entry.data.get(source) for source in description.requires)
     )
 
 
