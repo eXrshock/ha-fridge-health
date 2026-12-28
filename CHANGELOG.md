@@ -8,6 +8,7 @@
 - A running message stays if the sensor fails, until there is a good value again
 - Energy used during an outage of the meter is no longer lost
 - The labels of the messages in the options no longer depend on the cache of the app
+- Optional sensors are marked as optional in the setup
 
 **Deutsch**
 
@@ -15,6 +16,7 @@
 - Eine laufende Meldung bleibt bei einem Sensorausfall bestehen, bis wieder ein guter Wert da ist
 - Der Verbrauch während eines Ausfalls des Zählers geht nicht mehr verloren
 - Die Bezeichnungen der Meldungen in den Optionen hängen nicht mehr vom Zwischenspeicher der App ab
+- Optionale Sensoren sind bei der Einrichtung als optional gekennzeichnet
 
 ## 0.5.0
 

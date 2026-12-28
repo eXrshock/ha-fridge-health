@@ -19,7 +19,11 @@
           "power": "Power of the plug the appliance is connected to.",
           "energy": "Meter of the same plug that only counts up. No daily meter.",
           "room": "Sensor near the appliance.",
-          "shared_door": "Only if a single contact reacts to both doors. Then leave the other two door fields empty."
+          "fridge_temp": "Optional. Needed to detect a changed thermostat, defrosting and a compartment that is too warm.",
+          "freezer_temp": "Optional. Needed to detect a changed thermostat, defrosting and a compartment that is too warm.",
+          "fridge_door": "Optional. Needed for the open door message and a more precise cause.",
+          "freezer_door": "Optional. Needed for the open door message and a more precise cause.",
+          "shared_door": "Optional. Only if a single contact reacts to both doors. Then leave the other two door fields empty."
         }
       },
       "reconfigure": {
@@ -39,7 +43,11 @@
           "power": "Power of the plug the appliance is connected to.",
           "energy": "Meter of the same plug that only counts up. No daily meter.",
           "room": "Sensor near the appliance.",
-          "shared_door": "Only if a single contact reacts to both doors. Then leave the other two door fields empty."
+          "fridge_temp": "Optional. Needed to detect a changed thermostat, defrosting and a compartment that is too warm.",
+          "freezer_temp": "Optional. Needed to detect a changed thermostat, defrosting and a compartment that is too warm.",
+          "fridge_door": "Optional. Needed for the open door message and a more precise cause.",
+          "freezer_door": "Optional. Needed for the open door message and a more precise cause.",
+          "shared_door": "Optional. Only if a single contact reacts to both doors. Then leave the other two door fields empty."
         }
       }
     },

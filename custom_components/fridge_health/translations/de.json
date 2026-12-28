@@ -19,7 +19,11 @@
           "power": "Leistung der Steckdose, an der das Gerät hängt.",
           "energy": "Fortlaufender Zähler derselben Steckdose, kein Tageszähler.",
           "room": "Sensor in der Nähe des Geräts.",
-          "shared_door": "Nur wenn ein einziger Kontakt auf beide Türen reagiert. Dann die beiden anderen Türfelder leer lassen."
+          "fridge_temp": "Optional. Nötig, um einen verstellten Regler, Abtauen und ein zu warmes Fach zu erkennen.",
+          "freezer_temp": "Optional. Nötig, um einen verstellten Regler, Abtauen und ein zu warmes Fach zu erkennen.",
+          "fridge_door": "Optional. Nötig für die Meldung bei offener Tür und einen genaueren Verdacht.",
+          "freezer_door": "Optional. Nötig für die Meldung bei offener Tür und einen genaueren Verdacht.",
+          "shared_door": "Optional. Nur wenn ein einziger Kontakt auf beide Türen reagiert. Dann die beiden anderen Türfelder leer lassen."
         }
       },
       "reconfigure": {
@@ -39,7 +43,11 @@
           "power": "Leistung der Steckdose, an der das Gerät hängt.",
           "energy": "Fortlaufender Zähler derselben Steckdose, kein Tageszähler.",
           "room": "Sensor in der Nähe des Geräts.",
-          "shared_door": "Nur wenn ein einziger Kontakt auf beide Türen reagiert. Dann die beiden anderen Türfelder leer lassen."
+          "fridge_temp": "Optional. Nötig, um einen verstellten Regler, Abtauen und ein zu warmes Fach zu erkennen.",
+          "freezer_temp": "Optional. Nötig, um einen verstellten Regler, Abtauen und ein zu warmes Fach zu erkennen.",
+          "fridge_door": "Optional. Nötig für die Meldung bei offener Tür und einen genaueren Verdacht.",
+          "freezer_door": "Optional. Nötig für die Meldung bei offener Tür und einen genaueren Verdacht.",
+          "shared_door": "Optional. Nur wenn ein einziger Kontakt auf beide Türen reagiert. Dann die beiden anderen Türfelder leer lassen."
         }
       }
     },
