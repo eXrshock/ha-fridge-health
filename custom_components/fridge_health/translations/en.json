@@ -19,7 +19,7 @@
           "power": "Power of the plug the appliance is connected to.",
           "energy": "Meter of the same plug that only counts up. No daily meter.",
           "room": "Sensor near the appliance.",
-          "shared_door": "Only if a single contact reacts to both doors, for example in the gap between them. Then leave the other two door fields empty."
+          "shared_door": "Only if a single contact reacts to both doors. Then leave the other two door fields empty."
         }
       },
       "reconfigure": {
@@ -39,7 +39,7 @@
           "power": "Power of the plug the appliance is connected to.",
           "energy": "Meter of the same plug that only counts up. No daily meter.",
           "room": "Sensor near the appliance.",
-          "shared_door": "Only if a single contact reacts to both doors, for example in the gap between them. Then leave the other two door fields empty."
+          "shared_door": "Only if a single contact reacts to both doors. Then leave the other two door fields empty."
         }
       }
     },

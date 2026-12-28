@@ -20,7 +20,7 @@
 
 ## 0.3.0
 
-- New field for one contact that monitors both doors / Neues Feld für einen Kontakt, der beide Türen überwacht
+- Supports a shared door contact / Unterstützt einen gemeinsamen Türkontakt
 
 ## 0.2.2
 

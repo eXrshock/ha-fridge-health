@@ -14,7 +14,7 @@ logic = importlib.util.module_from_spec(SPEC)
 sys.modules["logic"] = logic
 SPEC.loader.exec_module(logic)
 
-TZ = ZoneInfo("Europe/Berlin")
+TZ = ZoneInfo("America/New_York")
 
 
 class Simulation:
@@ -341,8 +341,8 @@ class LogicTest(unittest.TestCase):
 
     def test_daylight_saving(self):
         for start in (
-            datetime(2026, 3, 28, tzinfo=TZ),
-            datetime(2026, 10, 24, tzinfo=TZ),
+            datetime(2026, 3, 7, tzinfo=TZ),
+            datetime(2026, 10, 31, tzinfo=TZ),
         ):
             sim = Simulation(start)
             sim.run(3.2)

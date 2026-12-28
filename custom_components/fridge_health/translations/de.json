@@ -19,7 +19,7 @@
           "power": "Leistung der Steckdose, an der das Gerät hängt.",
           "energy": "Fortlaufender Zähler derselben Steckdose, kein Tageszähler.",
           "room": "Sensor in der Nähe des Geräts.",
-          "shared_door": "Nur wenn ein einziger Kontakt auf beide Türen reagiert, zum Beispiel am Spalt dazwischen. Dann die beiden anderen Türfelder leer lassen."
+          "shared_door": "Nur wenn ein einziger Kontakt auf beide Türen reagiert. Dann die beiden anderen Türfelder leer lassen."
         }
       },
       "reconfigure": {
@@ -39,7 +39,7 @@
           "power": "Leistung der Steckdose, an der das Gerät hängt.",
           "energy": "Fortlaufender Zähler derselben Steckdose, kein Tageszähler.",
           "room": "Sensor in der Nähe des Geräts.",
-          "shared_door": "Nur wenn ein einziger Kontakt auf beide Türen reagiert, zum Beispiel am Spalt dazwischen. Dann die beiden anderen Türfelder leer lassen."
+          "shared_door": "Nur wenn ein einziger Kontakt auf beide Türen reagiert. Dann die beiden anderen Türfelder leer lassen."
         }
       }
     },
