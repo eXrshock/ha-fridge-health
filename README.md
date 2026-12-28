@@ -75,6 +75,8 @@ By itself, the normal value **only ever gets better, never worse**. Otherwise sl
 
 Choose the phones, the messages and the limits in the options. Every message can be turned off. It disappears when the door is closed or the temperature is fine again. If the sensor fails in the meantime, the message stays until there is a good value. Each of them is also available as a binary sensor.
 
+**Messages about wear** come at most once: when the consumption reaches the notice, and again when it reaches the warning. They only start over when the consumption is clearly normal again, after defrosting or after a changed thermostat.
+
 ### Possible causes
 
 | Possible cause | Derived from |
@@ -99,7 +101,20 @@ The compressor must switch on and off. Appliances with an inverter compressor th
 
 1. Add `https://github.com/eXrshock/ha-fridge-health` as a custom repository of the type *Integration*.
 2. Download *Fridge Health* and restart Home Assistant.
-3. Add the integration *Fridge Health* and choose your sensors.
+3. Add the integration *Fridge Health* under *Devices & services* and choose your sensors.
+
+| Field | Required | Sensor |
+|---|---|---|
+| Power sensor | yes | Power (W) of the plug the appliance is connected to |
+| Energy meter | yes | Meter (kWh) of the same plug that only counts up, no daily meter |
+| Room temperature | yes | Close to the appliance, always in the same place |
+| Fridge / freezer temperature | no | Needed for a changed thermostat, defrosting and *too warm* |
+| Fridge / freezer door contact | no | One contact for each door |
+| One contact for both doors | no | Only if a single contact reacts to both doors, instead of the two above |
+
+The sensors can be changed later with *Reconfigure*. Everything learned is kept.
+
+**Updating:** Install the update in HACS, restart Home Assistant and reload the browser or app. Everything learned is kept.
 
 ### Getting started
 
@@ -122,6 +137,20 @@ The button *Learn again* discards everything learned and is only needed in speci
 | Notice / warning for extra consumption from | 15 % / 30 % | Compared with normal |
 | Compressor is running above | 30 W | Power threshold |
 | Correction per degree | 9 % | Expected extra consumption in a warmer room |
+
+### Entities
+
+| Entity | Meaning |
+|---|---|
+| Condition, possible cause, extra consumption | Result of the comparison |
+| Normal energy per day, learning progress, not final yet | State of the learning |
+| Energy, runtime and compressor starts today | Running totals of the day |
+| Door openings and door open today | Only with a door contact |
+| Fridge / freezer warming | How fast it warms up while the compressor is off, only with an inside temperature |
+| Compressor | Whether it is running |
+| Problem | On for *Uses more energy* and *Please check* |
+| Door open too long, fridge / freezer too warm, sensor not reachable | On while the message applies |
+| Learn again | Button that discards everything learned |
 
 ### Dashboard card
 
@@ -169,14 +198,15 @@ triggers:
 actions:
   - action: persistent_notification.create
     data:
-      message: "Fridge: {{ states('sensor.fridge_possible_cause') }}"
+      message: "Fridge: {{ state_translated('sensor.fridge_possible_cause') }}"
 ```
 
 ### Good to know
 
 - Values are updated when a sensor changes and once a minute. The assessment runs once a day after midnight.
 - All data is stored in Home Assistant and does not depend on the recorder. Updates keep everything learned.
-- If the condition stays on *Still learning*, a sensor was probably unavailable for more than 10 % of the day. The diagnostics file lists every day and whether it was valid.
+- If the condition stays on *Still learning*, the plug, the meter or the room sensor was probably unavailable for more than 10 % of the day. The diagnostics file lists every day and whether it was valid.
+- A day with an impossible step of the meter (more than 5 kWh at once) does not count.
 - If a chosen sensor is deleted, Home Assistant shows a repair notice.
 - The room correction (9 % per °C) is an estimate and can be changed in the options.
 
@@ -267,6 +297,8 @@ Von selbst wird der Normalwert **nur besser, nie schlechter**. Sonst würde schl
 
 Handys, Meldungen und Grenzwerte werden in den Optionen ausgewählt. Jede Meldung lässt sich abschalten. Sie verschwindet, wenn die Tür zu ist oder die Temperatur wieder stimmt. Fällt der Sensor zwischendurch aus, bleibt sie, bis wieder ein guter Wert da ist. Jede davon gibt es auch als Binärsensor.
 
+**Meldungen zum Verschleiß** kommen höchstens einmal: wenn der Verbrauch den Hinweis erreicht, und noch einmal bei der Warnung. Sie beginnen erst von vorn, wenn der Verbrauch wieder deutlich normal ist, nach dem Abtauen oder nach einem verstellten Regler.
+
 ### Mögliche Ursachen
 
 | Mögliche Ursache | Abgeleitet aus |
@@ -291,7 +323,20 @@ Der Kompressor muss sich ein- und ausschalten. Für Geräte mit Inverter-Kompres
 
 1. `https://github.com/eXrshock/ha-fridge-health` als benutzerdefiniertes Repository vom Typ *Integration* hinzufügen.
 2. *Fridge Health* herunterladen und Home Assistant neu starten.
-3. Die Integration *Fridge Health* hinzufügen und die Sensoren auswählen.
+3. Die Integration *Fridge Health* unter *Geräte & Dienste* hinzufügen und die Sensoren auswählen.
+
+| Feld | Pflicht | Sensor |
+|---|---|---|
+| Leistungssensor | ja | Leistung (W) der Steckdose, an der das Gerät hängt |
+| Energiezähler | ja | Fortlaufender Zähler (kWh) derselben Steckdose, kein Tageszähler |
+| Raumtemperatur | ja | In der Nähe des Geräts, immer am selben Platz |
+| Temperatur Kühlfach / Eisfach | nein | Nötig für verstellten Regler, Abtauen und *zu warm* |
+| Türkontakt Kühlfach / Eisfach | nein | Ein Kontakt je Tür |
+| Türkontakt für beide Türen | nein | Nur wenn ein einziger Kontakt auf beide Türen reagiert, statt der beiden darüber |
+
+Die Sensoren lassen sich später über *Neu konfigurieren* ändern. Alles Gelernte bleibt erhalten.
+
+**Aktualisieren:** Update in HACS installieren, Home Assistant neu starten und Browser oder App neu laden. Alles Gelernte bleibt erhalten.
 
 ### Erste Schritte
 
@@ -314,6 +359,20 @@ Der Knopf *Neu lernen* verwirft alles Gelernte und ist nur in Sonderfällen nöt
 | Hinweis / Warnung bei Mehrverbrauch ab | 15 % / 30 % | Verglichen mit dem Normalwert |
 | Kompressor läuft ab | 30 W | Leistungsschwelle |
 | Korrektur je Grad | 9 % | Erwarteter Mehrverbrauch in einem wärmeren Raum |
+
+### Entitäten
+
+| Entität | Bedeutung |
+|---|---|
+| Zustand, mögliche Ursache, Mehrverbrauch | Ergebnis des Vergleichs |
+| Normale Energie pro Tag, Lernfortschritt, noch nicht endgültig | Stand des Lernens |
+| Energie, Laufzeit und Kompressorstarts heute | Laufende Tageswerte |
+| Türöffnungen und Tür offen heute | Nur mit Türkontakt |
+| Erwärmung Kühlfach / Eisfach | Wie schnell es in den Laufpausen warm wird, nur mit Innentemperatur |
+| Kompressor | Ob er gerade läuft |
+| Problem | An bei *Benötigt mehr Energie* und *Bitte prüfen* |
+| Tür zu lange offen, Kühlfach / Eisfach zu warm, Sensor nicht erreichbar | An, solange die Meldung gilt |
+| Neu lernen | Knopf, der alles Gelernte verwirft |
 
 ### Dashboard-Karte
 
@@ -361,14 +420,15 @@ triggers:
 actions:
   - action: persistent_notification.create
     data:
-      message: "Kühlschrank: {{ states('sensor.kuhlschrank_mogliche_ursache') }}"
+      message: "Kühlschrank: {{ state_translated('sensor.kuhlschrank_mogliche_ursache') }}"
 ```
 
 ### Gut zu wissen
 
 - Die Werte werden bei jeder Sensoränderung und einmal pro Minute aktualisiert. Die Bewertung läuft einmal täglich nach Mitternacht.
 - Alle Daten liegen in Home Assistant und hängen nicht vom Recorder ab. Bei Updates bleibt alles Gelernte erhalten.
-- Bleibt der Zustand auf *Lernt noch*, war vermutlich ein Sensor mehr als 10 % des Tages nicht verfügbar. Die Diagnosedatei zeigt jeden Tag und ob er gültig war.
+- Bleibt der Zustand auf *Lernt noch*, waren vermutlich Steckdose, Zähler oder Raumsensor mehr als 10 % des Tages nicht verfügbar. Die Diagnosedatei zeigt jeden Tag und ob er gültig war.
+- Ein Tag mit einem unmöglichen Zählersprung (mehr als 5 kWh auf einmal) zählt nicht.
 - Wird ein ausgewählter Sensor gelöscht, zeigt Home Assistant einen Reparaturhinweis.
 - Die Raumkorrektur (9 % je °C) ist ein Schätzwert und lässt sich in den Optionen ändern.
 
