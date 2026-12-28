@@ -51,6 +51,9 @@
         }
       }
     },
+    "error": {
+      "door_twice": "Eine Öffnung würde doppelt gezählt. Nutze entweder dieses Feld oder die beiden anderen mit verschiedenen Kontakten."
+    },
     "abort": {
       "already_configured": "Dieser Leistungssensor wird schon verwendet",
       "reconfigure_successful": "Sensoren geändert"

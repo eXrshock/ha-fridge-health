@@ -369,6 +369,48 @@ class LogicTest(unittest.TestCase):
             self.assertTrue(day["valid"])
             self.assertAlmostEqual(day["kwh"], 0.6, delta=0.03)
 
+    def test_only_meter_fails(self):
+        sim = Simulation()
+        sim.run(1.3)
+        sim.calc.set_energy(None, sim.now)
+        set_energy = sim.calc.set_energy
+        sim.calc.set_energy = lambda *_: None
+        sim.run(1)
+        sim.calc.set_energy = set_energy
+        sim.run(2)
+        self.assertEqual(
+            [day["valid"] for day in sim.calc.records], [True, False, False, True]
+        )
+
+    def test_impossible_meter_step(self):
+        sim = Simulation()
+        sim.run(1.5)
+        sim.meter += 6
+        sim.run(1)
+        self.assertEqual([day["valid"] for day in sim.calc.records], [True, False])
+
+    def test_high_correction_in_cold_room(self):
+        sim = Simulation()
+        sim.calc = logic.Calculator(correction=20)
+        sim.run(16, room=24)
+        self.assertEqual(sim.run(9, room=19).condition, logic.ROOM_OUT_OF_RANGE)
+
+    def test_door_state(self):
+        calc = logic.Calculator()
+        now = Simulation().now
+        calc.advance(now)
+        self.assertFalse(calc.door_state)
+        for part in ("fridge", "freezer"):
+            calc.set_door(part, False, now)
+        calc.set_door("fridge", True, now)
+        # It was closed before, so it does not keep the alert
+        calc.set_door("freezer", None, now)
+        self.assertTrue(calc.door_state)
+        calc.set_door("fridge", None, now)
+        self.assertIsNone(calc.door_state)
+        calc.set_door("fridge", False, now)
+        self.assertFalse(calc.door_state)
+
     def test_restart(self):
         sim = self.reference()
         sim.run(0.5)

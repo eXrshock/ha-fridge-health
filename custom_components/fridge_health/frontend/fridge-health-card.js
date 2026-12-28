@@ -1,7 +1,9 @@
-/* Dashboard card of the integration Fridge Health. */
+/* Dashboard cards of the integration Fridge Health. */
 
 const PLATFORM = "fridge_health";
 const TYPE = "fridge-health-card";
+const MINI_TYPE = "fridge-health-mini-card";
+const DIALOG = "fridge-health-dialog";
 // The scale starts this far below normal and ends this far above the warning
 const SCALE_BELOW = 20;
 const SCALE_ABOVE = 15;
@@ -9,6 +11,8 @@ const SCALE_ABOVE = 15;
 const TEXTS = {
   en: {
     description: "Condition, energy use and temperatures of a fridge or freezer.",
+    mini: "One row with the condition. Tap to open the full card.",
+    close: "Close",
     device: "Appliance",
     title: "Name (optional)",
     missing: "Choose an appliance of the integration Fridge Health.",
@@ -46,6 +50,8 @@ const TEXTS = {
   },
   de: {
     description: "Zustand, Energie und Temperaturen eines Kühl- oder Gefriergeräts.",
+    mini: "Eine Zeile mit dem Zustand. Antippen öffnet die große Karte.",
+    close: "Schließen",
     device: "Gerät",
     title: "Name (optional)",
     missing: "Wähle ein Gerät der Integration Fridge Health aus.",
@@ -142,6 +148,13 @@ const STYLE = `
     background: var(--divider-color);
   }
   .progress i { display: block; height: 100%; background: var(--tone); }
+  ha-card.mini { container-type: inline-size; display: flex; min-height: 56px; padding: 0; }
+  .mini .head { padding: 0 12px; border-radius: inherit; }
+  .mini .name { font-size: 14px; }
+  .mini .extra b { font-size: 14px; }
+  @container (max-width: 260px) {
+    .mini .extra { display: none; }
+  }
   .grid {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
     margin-top: 12px;
@@ -169,11 +182,10 @@ const escape = (text) =>
   String(text).replace(
     /[&<>"']/g,
     (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char],
   );
 
-const fill = (text, values) =>
-  text.replace(/\{(\w+)\}/g, (_match, key) => values[key]);
+const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_match, key) => values[key]);
 
 const language = (hass) =>
   (hass?.locale?.language ?? hass?.language ?? navigator.language).split("-")[0];
@@ -186,7 +198,7 @@ const isNumber = (value) =>
 class FridgeHealthCard extends HTMLElement {
   static getStubConfig(hass) {
     const entity = Object.values(hass.entities).find(
-      (item) => item.platform === PLATFORM && item.device_id
+      (item) => item.platform === PLATFORM && item.device_id,
     );
     return { device: entity?.device_id ?? "" };
   }
@@ -209,18 +221,20 @@ class FridgeHealthCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.shadowRoot.addEventListener("click", (event) => {
-      const entityId = event.target.closest("[data-entity]")?.dataset.entity;
-      if (entityId) {
-        this.dispatchEvent(
-          new CustomEvent("hass-more-info", {
-            bubbles: true,
-            composed: true,
-            detail: { entityId },
-          })
-        );
-      }
-    });
+    this.shadowRoot.addEventListener("click", (event) => this._clicked(event));
+  }
+
+  _clicked(event) {
+    const entityId = event.target.closest("[data-entity]")?.dataset.entity;
+    if (entityId) {
+      this.dispatchEvent(
+        new CustomEvent("hass-more-info", {
+          bubbles: true,
+          composed: true,
+          detail: { entityId },
+        }),
+      );
+    }
   }
 
   setConfig(config) {
@@ -258,7 +272,8 @@ class FridgeHealthCard extends HTMLElement {
     }
   }
 
-  _content() {
+  /* What both cards show, or null if the appliance does not exist. */
+  _summary() {
     const hass = this._hass;
     const text = texts(hass);
     const states = {};
@@ -268,9 +283,7 @@ class FridgeHealthCard extends HTMLElement {
       }
     }
     const condition = states.condition;
-    if (!condition) {
-      return `<ha-card><div class="state">${escape(text.missing)}</div></ha-card>`;
-    }
+    if (!condition) return null;
 
     const show = (state) => escape(hass.formatEntityState(state));
     const details = condition.attributes;
@@ -316,19 +329,45 @@ class FridgeHealthCard extends HTMLElement {
     const percent = usable && isNumber(extra?.state) ? Number(extra.state) : null;
     const rounded = Math.round(percent ?? 0);
     const label = !rounded ? text.same : rounded < 0 ? text.less : text.more;
-    const amount =
-      percent === null
-        ? ""
-        : `<div class="extra"><b>${Math.abs(rounded)} %</b>
-           <div class="small">${label}</div></div>`;
+    return {
+      text,
+      states,
+      condition,
+      details,
+      show,
+      percent,
+      status,
+      detail,
+      name: escape(name),
+      amount: percent === null ? "" : `${Math.abs(rounded)} %`,
+      label,
+      urgent: alert && alert !== "sensor_unreachable",
+      notable: Boolean(problem || alert),
+      icon: problem || alert ? "mdi:fridge-alert" : "mdi:fridge",
+      style: `--tone: ${tone}; --alert: ${ALERT_COLOR}; --missing: ${COLORS.notice}`,
+    };
+  }
 
-    return `<ha-card style="--tone: ${tone}; --alert: ${ALERT_COLOR}; --missing: ${COLORS.notice}">
+  _notFound() {
+    return `<ha-card><div class="state">${texts(this._hass).missing}</div></ha-card>`;
+  }
+
+  _content() {
+    const summary = this._summary();
+    if (!summary) return this._notFound();
+    const { text, states, condition, details, show, percent } = summary;
+    const amount =
+      summary.amount &&
+      `<div class="extra"><b>${summary.amount}</b>
+       <div class="small">${summary.label}</div></div>`;
+
+    return `<ha-card style="${summary.style}">
       <button class="head" data-entity="${escape(condition.entity_id)}">
-        <div class="icon"><ha-icon icon="${problem || alert ? "mdi:fridge-alert" : "mdi:fridge"}"></ha-icon></div>
+        <div class="icon"><ha-icon icon="${summary.icon}"></ha-icon></div>
         <div class="text">
-          <div class="name">${escape(name)}</div>
-          <div class="state">${status}</div>
-          <div class="small${alert && alert !== "sensor_unreachable" ? " alert" : ""}">${detail}</div>
+          <div class="name">${summary.name}</div>
+          <div class="state">${summary.status}</div>
+          <div class="small${summary.urgent ? " alert" : ""}">${summary.detail}</div>
         </div>
         ${amount}
       </button>
@@ -389,11 +428,12 @@ class FridgeHealthCard extends HTMLElement {
     const compartment = (part) => {
       const source = details.sources?.[`${part}_temp`];
       const warm = states[`${part}_too_warm`]?.state === "on";
-      const celsius =
-        this._hass.states[source]?.attributes.unit_of_measurement === "°C";
+      const celsius = this._hass.states[source]?.attributes.unit_of_measurement === "°C";
       const limit =
         celsius && fill(text.limit, { value: Number(details[`${part}_limit`]) });
-      return source ? tile(source, source, text[part], warm ? text.too_warm : limit, warm) : "";
+      return source
+        ? tile(source, source, text[part], warm ? text.too_warm : limit, warm)
+        : "";
     };
     const normal = states.reference_consumption;
     const compressor = { on: text.running, off: text.idle }[states.compressor?.state];
@@ -405,14 +445,14 @@ class FridgeHealthCard extends HTMLElement {
           states.energy_today.entity_id,
           details.sources?.energy,
           text.energy,
-          isNumber(normal?.state) && fill(text.energy_normal, { value: show(normal) })
+          isNumber(normal?.state) && fill(text.energy_normal, { value: show(normal) }),
         ),
       states.runtime_today &&
         tile(
           states.runtime_today.entity_id,
           details.sources?.power,
           text.runtime,
-          compressor
+          compressor,
         ),
     ]
       .filter(Boolean)
@@ -450,20 +490,147 @@ class FridgeHealthCard extends HTMLElement {
   }
 }
 
+class FridgeHealthMiniCard extends FridgeHealthCard {
+  getCardSize() {
+    return 1;
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: 1, min_columns: 6, min_rows: 1, max_rows: 1 };
+  }
+
+  _content() {
+    const summary = this._summary();
+    if (!summary) return this._notFound();
+    // The reason says more than "Please check"
+    const reason = summary.notable && summary.detail !== EMPTY;
+    const line = reason ? summary.detail : summary.status;
+    return `<ha-card class="mini" style="${summary.style}">
+      <button class="head" aria-haspopup="dialog">
+        <div class="icon"><ha-icon icon="${summary.icon}"></ha-icon></div>
+        <div class="text">
+          <div class="name">${summary.name}</div>
+          <div class="small${summary.urgent ? " alert" : ""}">${line}</div>
+        </div>
+        ${summary.amount && `<div class="extra"><b>${summary.amount}</b><div class="small">${summary.label}</div></div>`}
+      </button>
+    </ha-card>`;
+  }
+
+  _clicked(event) {
+    if (!event.target.closest("button")) return;
+    // Home Assistant manages the dialog, so that the back button closes it
+    this.dispatchEvent(
+      new CustomEvent("show-dialog", {
+        bubbles: true,
+        composed: true,
+        detail: {
+          dialogTag: DIALOG,
+          dialogImport: () => customElements.whenDefined(DIALOG),
+          dialogParams: { device: this._config.device, title: this._config.title },
+        },
+      }),
+    );
+  }
+}
+
+/* Shows the full card on top of the dashboard. */
+class FridgeHealthDialog extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML = `<style>
+        dialog {
+          box-sizing: border-box; width: min(440px, calc(100vw - 24px)); max-width: none;
+          max-height: calc(100dvh - 24px); padding: 0; border: 0; overflow: auto;
+          background: none; color: var(--primary-text-color);
+        }
+        dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+        .bar { display: flex; justify-content: flex-end; padding-bottom: 8px; }
+        .close {
+          all: unset; box-sizing: border-box; display: flex; align-items: center;
+          justify-content: center; width: 48px; height: 48px; border-radius: 50%;
+          cursor: pointer; color: var(--primary-text-color);
+          background: var(--ha-card-background, var(--card-background-color));
+        }
+        .close:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+      </style>
+      <dialog>
+        <div class="bar"><button class="close"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      </dialog>`;
+    this._dialog = this.shadowRoot.querySelector("dialog");
+    this._card = document.createElement(TYPE);
+    this._dialog.append(this._card);
+    this._dialog.addEventListener("click", (event) => {
+      // A click on the dialog itself is one outside of the card
+      const outside = event.target === this._dialog || event.target.className === "bar";
+      if (outside || event.target.closest?.(".close")) this._dialog.close();
+    });
+    this._dialog.addEventListener("close", () => {
+      this._wanted = false;
+      this.dispatchEvent(
+        new CustomEvent("dialog-closed", {
+          bubbles: true,
+          composed: true,
+          detail: { dialog: DIALOG },
+        }),
+      );
+    });
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._card.hass = hass;
+  }
+
+  showDialog(params) {
+    const text = texts(this._hass);
+    this.shadowRoot.querySelector(".close").setAttribute("aria-label", text.close);
+    this._dialog.setAttribute("aria-label", params.title || "Fridge Health");
+    this._card.setConfig(params);
+    this._wanted = true;
+    this._open();
+  }
+
+  // Home Assistant adds the dialog to the page after the first call of showDialog
+  connectedCallback() {
+    this._open();
+  }
+
+  _open() {
+    if (this._wanted && this.isConnected && !this._dialog.open) this._dialog.showModal();
+  }
+
+  closeDialog() {
+    this._wanted = false;
+    if (this._dialog.open) this._dialog.close();
+    return true;
+  }
+}
+
 if (!customElements.get(TYPE)) {
   customElements.define(TYPE, FridgeHealthCard);
+  customElements.define(MINI_TYPE, FridgeHealthMiniCard);
+  customElements.define(DIALOG, FridgeHealthDialog);
+
+  const text = TEXTS[navigator.language.split("-")[0]] ?? TEXTS.en;
+  const cards = [
+    [TYPE, "Fridge Health", text.description],
+    [MINI_TYPE, "Fridge Health Mini", text.mini],
+  ];
   window.customCards = window.customCards || [];
-  window.customCards.push({
-    type: TYPE,
-    name: "Fridge Health",
-    description: (TEXTS[navigator.language.split("-")[0]] ?? TEXTS.en).description,
-    preview: true,
-    documentationURL: "https://github.com/eXrshock/ha-fridge-health",
-    getEntitySuggestion: (hass, entityId) => {
-      const entity = hass.entities[entityId];
-      return entity?.platform === PLATFORM && entity.device_id
-        ? { config: { type: `custom:${TYPE}`, device: entity.device_id } }
-        : null;
-    },
-  });
+  for (const [type, name, description] of cards) {
+    window.customCards.push({
+      type,
+      name,
+      description,
+      preview: true,
+      documentationURL: "https://github.com/eXrshock/ha-fridge-health",
+      getEntitySuggestion: (hass, entityId) => {
+        const entity = hass.entities[entityId];
+        return entity?.platform === PLATFORM && entity.device_id
+          ? { label: name, config: { type: `custom:${type}`, device: entity.device_id } }
+          : null;
+      },
+    });
+  }
 }

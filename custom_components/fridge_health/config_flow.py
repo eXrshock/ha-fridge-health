@@ -85,6 +85,14 @@ def _number(minimum: float, maximum: float, unit: str) -> selector.NumberSelecto
     )
 
 
+def _door_errors(data: dict[str, Any]) -> dict[str, str]:
+    """Check that no opening would be counted twice."""
+    single = [data[key] for key in (CONF_FRIDGE_DOOR, CONF_FREEZER_DOOR) if key in data]
+    if (CONF_SHARED_DOOR in data and single) or len(set(single)) < len(single):
+        return {CONF_SHARED_DOOR: "door_twice"}
+    return {}
+
+
 class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up an appliance."""
 
@@ -95,20 +103,28 @@ class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the name and the sensors."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             self._async_abort_entries_match({CONF_POWER: user_input[CONF_POWER]})
-            return self.async_create_entry(
-                title=user_input.pop(CONF_NAME), data=user_input
-            )
+            if not (errors := _door_errors(user_input)):
+                return self.async_create_entry(
+                    title=user_input.pop(CONF_NAME), data=user_input
+                )
         name = "Kühlschrank" if self.hass.config.language[:2] == "de" else "Fridge"
         return self.async_show_form(
             step_id="user",
-            data_schema=probatio.Schema(
-                {
-                    probatio.Required(CONF_NAME, default=name): selector.TextSelector(),
-                    **SOURCES,
-                }
+            data_schema=self.add_suggested_values_to_schema(
+                probatio.Schema(
+                    {
+                        probatio.Required(
+                            CONF_NAME, default=name
+                        ): selector.TextSelector(),
+                        **SOURCES,
+                    }
+                ),
+                user_input,
             ),
+            errors=errors,
         )
 
     async def async_step_reconfigure(
@@ -116,13 +132,17 @@ class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Change the sensors without losing the reference."""
         entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_update_reload_and_abort(entry, data=user_input)
+            self._async_abort_entries_match({CONF_POWER: user_input[CONF_POWER]})
+            if not (errors := _door_errors(user_input)):
+                return self.async_update_reload_and_abort(entry, data=user_input)
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                probatio.Schema(SOURCES), entry.data
+                probatio.Schema(SOURCES), user_input or entry.data
             ),
+            errors=errors,
         )
 
     @staticmethod

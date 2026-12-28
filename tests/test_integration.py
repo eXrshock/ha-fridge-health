@@ -5,11 +5,14 @@ from http import HTTPStatus
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
+from homeassistant.core import CoreState, HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import async_get_integration
@@ -519,3 +522,154 @@ async def test_update_keeps_learned_data(
     saved = hass_storage[key]["data"]["calculator"]
     assert saved["records"][: len(days)] == days
     assert saved["references"] == old["calculator"]["references"]
+
+
+async def test_saved_on_shutdown(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test that a restart does not lose the time since the last save."""
+    freezer.tick(240)
+    set_states(hass, energy="100400")
+    await hass.async_block_till_done()
+    hass.set_state(CoreState.final_write)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    await hass.async_block_till_done()
+    day = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]["calculator"]["day"]
+    assert day["kwh"] == pytest.approx(0.4)
+    assert day["known_s"] == pytest.approx(240, abs=2)
+
+
+async def test_other_meter(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Test that the readings of two meters are not compared."""
+    hass.states.async_set(
+        "sensor.other", "102", {"unit_of_measurement": "kWh", "device_class": "energy"}
+    )
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**DATA, "energy": "sensor.other"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert float(value(hass, "energy_today")) == 0
+
+
+async def test_removed_sensor_ends_alert(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Test that an alert ends if its sensor is not used any more."""
+    calls = async_mock_service(hass, "notify", "mobile_app_a")
+    entry.runtime_data.alerts.add("freezer_warm")
+    result = await entry.start_reconfigure_flow(hass)
+    data = {key: value for key, value in DATA.items() if key != "freezer_temp"}
+    await hass.config_entries.flow.async_configure(result["flow_id"], data)
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.alerts
+    assert [call.data["message"] for call in calls] == ["clear_notification"]
+
+
+@pytest.mark.parametrize(
+    "doors",
+    [
+        {"shared_door": "binary_sensor.fridge"},
+        {"freezer_door": "binary_sensor.fridge"},
+    ],
+)
+async def test_door_is_not_counted_twice(
+    hass: HomeAssistant, entry: MockConfigEntry, doors: dict[str, str]
+) -> None:
+    """Test the error for contacts that would count an opening twice."""
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**DATA, **doors}
+    )
+    assert result["errors"] == {"shared_door": "door_twice"}
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Other", **DATA, "power": "sensor.other", **doors}
+    )
+    assert result["errors"] == {"shared_door": "door_twice"}
+
+
+async def test_reconfigure_to_used_sensor(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Test that two appliances cannot share a plug."""
+    other = MockConfigEntry(domain=DOMAIN, data={**DATA, "power": "sensor.other"})
+    other.add_to_hass(hass)
+    result = await other.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], DATA)
+    assert result["reason"] == "already_configured"
+
+
+async def test_no_repeated_messages(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Test that a consumption close to a limit does not send a message every day."""
+    calls = async_mock_service(hass, "notify", "mobile_app_a")
+    monitor = entry.runtime_data
+
+    async def assess(condition: str, extra: float) -> None:
+        with patch.object(
+            monitor.calc,
+            "assess",
+            return_value=Assessment(condition, "ice_or_condenser", extra, 21),
+        ):
+            monitor._assess()
+        await hass.async_block_till_done()
+
+    for condition, extra in (("notice", 16), ("good", 14), ("notice", 16)):
+        await assess(condition, extra)
+    assert len(calls) == 1
+    for condition, extra in (("warning", 31), ("notice", 29), ("warning", 31)):
+        await assess(condition, extra)
+    assert len(calls) == 2
+    await assess("good", 8)
+    assert calls[2].data["message"] == "clear_notification"
+    await assess("notice", 16)
+    assert len(calls) == 4
+
+    # Defrosting did not help
+    monitor.calc.new_events.append({"type": "defrosted", "date": "2026-01-01"})
+    await assess("notice", 16)
+    assert len(calls) == 5
+
+
+async def test_failed_message(
+    hass: HomeAssistant, entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Test that a phone that cannot be reached only leads to a log entry."""
+
+    async def fail(_: ServiceCall) -> None:
+        raise HomeAssistantError("no connection")
+
+    hass.services.async_register("notify", "mobile_app_a", fail)
+    entry.runtime_data._notify("door", "Door", "open", "", "")
+    await hass.async_block_till_done()
+    assert "notify.mobile_app_a failed: no connection" in caplog.text
+
+
+async def test_silent_sensor(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test a temperature sensor that keeps its value but does not report any more."""
+    for _ in range(14):
+        freezer.tick(3600)
+        for name in ("room", "fridge"):
+            state = hass.states.get(f"sensor.{name}")
+            hass.states.async_set(state.entity_id, state.state, state.attributes)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert entry.runtime_data.unreachable == ["sensor.freezer"]
+
+
+async def test_diagnostics_hide_phones(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Test that the names of the phones are not part of the diagnostics."""
+    data = json.dumps(await async_get_config_entry_diagnostics(hass, entry))
+    assert "mobile_app" not in data

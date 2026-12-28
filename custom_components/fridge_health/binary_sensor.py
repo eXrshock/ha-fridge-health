@@ -10,16 +10,9 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import (
-    CONF_FREEZER_DOOR,
-    CONF_FREEZER_TEMP,
-    CONF_FRIDGE_DOOR,
-    CONF_FRIDGE_TEMP,
-    CONF_SHARED_DOOR,
-)
 from .entity import FridgeEntity
 from .logic import BETTER_THAN_REFERENCE, GOOD, NOTICE, WARNING
-from .monitor import FridgeConfigEntry, FridgeMonitor
+from .monitor import ALERT_SOURCES, FridgeConfigEntry, FridgeMonitor
 
 PARALLEL_UPDATES = 0
 
@@ -27,10 +20,10 @@ ALERT_SENSORS = (
     (
         "door",
         "door_open_too_long",
-        (CONF_FRIDGE_DOOR, CONF_FREEZER_DOOR, CONF_SHARED_DOOR),
+        ALERT_SOURCES["door"],
     ),
-    ("fridge_warm", "fridge_too_warm", (CONF_FRIDGE_TEMP,)),
-    ("freezer_warm", "freezer_too_warm", (CONF_FREEZER_TEMP,)),
+    ("fridge_warm", "fridge_too_warm", ALERT_SOURCES["fridge_warm"]),
+    ("freezer_warm", "freezer_too_warm", ALERT_SOURCES["freezer_warm"]),
 )
 
 

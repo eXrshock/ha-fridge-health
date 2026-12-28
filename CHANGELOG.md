@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.8.0
+
+**English**
+
+- Mini card: one row with the condition, a tap opens the full card as a pop-up
+- Fixed a crash with a very high room correction in a cold room
+- Days without a reliable meter reading no longer count, and another meter is no longer compared with the old one
+- The last minutes before a restart are saved
+- No repeated messages if the consumption is close to a limit, but a new one if defrosting did not help
+- An open door message ends even if the contact of the other door has failed
+- A temperature sensor that has been silent for 12 hours is reported
+- The setup prevents door openings from being counted twice
+- Names of phones are removed from the diagnostics
+
+**Deutsch**
+
+- Mini-Karte: eine Zeile mit dem Zustand, ein Tipp öffnet die große Karte als Pop-up
+- Absturz bei sehr hoher Raumkorrektur in einem kalten Raum behoben
+- Tage ohne verlässlichen Zählerstand zählen nicht mehr, und ein anderer Zähler wird nicht mehr mit dem alten verglichen
+- Die letzten Minuten vor einem Neustart werden gespeichert
+- Keine wiederholten Meldungen, wenn der Verbrauch nahe an einer Grenze liegt, aber eine neue, wenn Abtauen nicht geholfen hat
+- Die Meldung zur offenen Tür endet auch, wenn der Kontakt der anderen Tür ausgefallen ist
+- Ein Temperatursensor, der 12 Stunden schweigt, wird gemeldet
+- Die Einrichtung verhindert, dass Türöffnungen doppelt gezählt werden
+- Namen von Handys werden aus der Diagnosedatei entfernt
+
 ## 0.7.0
 
 **English**

@@ -28,7 +28,7 @@ It only calculates with sensors you already have. It never switches anything, wo
 
 - An assessment of whether the appliance uses more energy than normal, corrected for the room temperature, with a possible cause
 - Messages on your phone if a door stays open, a compartment is too warm or a sensor fails
-- A dashboard card, plus sensors for your own automations
+- A large and a small dashboard card, plus sensors for your own automations
 - It learns by itself. A changed thermostat and defrosting are detected and cause no false alarm.
 
 ### How it works
@@ -109,6 +109,20 @@ The compressor must switch on and off. Appliances with an inverter compressor th
 
 The button *Learn again* discards everything learned and is only needed in special cases, for example for a new appliance or a new location. Limits and the power threshold of the compressor can be changed in the options.
 
+### Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| Notify | none | Phones that get messages |
+| Messages | all | Wear, information, open door, too warm, sensor not reachable |
+| Door open for longer than | 5 min | Time until the message |
+| Fridge / freezer too warm above | 10 °C / -10 °C | Limits for the message |
+| Too warm for longer than | 60 min | Prevents messages while loading food |
+| Sensor not reachable for longer than | 60 min | Time until the message |
+| Notice / warning for extra consumption from | 15 % / 30 % | Compared with normal |
+| Compressor is running above | 30 W | Power threshold |
+| Correction per degree | 9 % | Expected extra consumption in a warmer room |
+
 ### Dashboard card
 
 The card comes with the integration, no extra resource is needed.
@@ -116,7 +130,7 @@ The card comes with the integration, no extra resource is needed.
 1. After installing or updating, restart Home Assistant and wait until it has started completely.
 2. Reload the browser, or close the app completely and open it again.
 3. Edit a dashboard, add a card, open the tab *By card* and search for *fridge*.
-4. Choose *Fridge Health* and then your appliance.
+4. Choose *Fridge Health* or *Fridge Health Mini* and then your appliance.
 
 If the card is missing, the browser or app is still showing the old page. Reload it once more.
 
@@ -135,6 +149,15 @@ type: custom:fridge-health-card
 device: DEVICE_ID
 title: Fridge # optional
 ```
+
+**Mini card**
+
+It takes only one row and also fits in half the width. A tap opens the full card as a pop-up. The type is `custom:fridge-health-mini-card`, the options are the same.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/eXrshock/ha-fridge-health/main/docs/images/mini-en-dark.png">
+  <img src="https://raw.githubusercontent.com/eXrshock/ha-fridge-health/main/docs/images/mini-en-light.png" alt="Mini card in four states" width="360">
+</picture>
 
 ### Example automation
 
@@ -156,6 +179,13 @@ actions:
 - If the condition stays on *Still learning*, a sensor was probably unavailable for more than 10 % of the day. The diagnostics file lists every day and whether it was valid.
 - If a chosen sensor is deleted, Home Assistant shows a repair notice.
 - The room correction (9 % per °C) is an estimate and can be changed in the options.
+
+### Known limitations
+
+- Appliances with an inverter compressor or with automatic defrosting (No Frost) are not a good fit. The heater is counted as compressor runtime.
+- The messages need Home Assistant, the network and the phone to work. During a power cut there is no message.
+- A temperature sensor that has not reported for 12 hours, for example with an empty battery, counts as not reachable.
+- The diagnostics file contains the daily door openings and the names of your entities. Look at it before you share it. The names of your phones are removed.
 
 ### Removal
 
@@ -190,7 +220,7 @@ Sie rechnet nur mit Sensoren, die du schon hast. Sie schaltet nichts, arbeitet l
 
 - Eine Bewertung, ob das Gerät mehr Energie benötigt als normal, bereinigt um die Raumtemperatur, mit möglicher Ursache
 - Meldungen aufs Handy, wenn eine Tür offen bleibt, ein Fach zu warm wird oder ein Sensor ausfällt
-- Eine Dashboard-Karte und Sensoren für eigene Automationen
+- Eine große und eine kleine Dashboard-Karte und Sensoren für eigene Automationen
 - Sie lernt von selbst. Ein verstellter Regler und Abtauen werden erkannt und lösen keinen Fehlalarm aus.
 
 ### So funktioniert es
@@ -271,6 +301,20 @@ Der Kompressor muss sich ein- und ausschalten. Für Geräte mit Inverter-Kompres
 
 Der Knopf *Neu lernen* verwirft alles Gelernte und ist nur in Sonderfällen nötig, zum Beispiel bei einem neuen Gerät oder Standort. Grenzwerte und die Leistungsschwelle des Kompressors lassen sich in den Optionen ändern.
 
+### Optionen
+
+| Option | Voreinstellung | Bedeutung |
+|---|---|---|
+| Benachrichtigen | keine | Handys, die Meldungen bekommen |
+| Meldungen | alle | Verschleiß, Infos, offene Tür, zu warm, Sensor nicht erreichbar |
+| Tür offen länger als | 5 min | Zeit bis zur Meldung |
+| Kühlfach / Eisfach zu warm ab | 10 °C / -10 °C | Grenzen für die Meldung |
+| Zu warm länger als | 60 min | Verhindert Meldungen beim Einräumen |
+| Sensor nicht erreichbar länger als | 60 min | Zeit bis zur Meldung |
+| Hinweis / Warnung bei Mehrverbrauch ab | 15 % / 30 % | Verglichen mit dem Normalwert |
+| Kompressor läuft ab | 30 W | Leistungsschwelle |
+| Korrektur je Grad | 9 % | Erwarteter Mehrverbrauch in einem wärmeren Raum |
+
 ### Dashboard-Karte
 
 Die Karte gehört zur Integration, eine zusätzliche Ressource ist nicht nötig.
@@ -278,7 +322,7 @@ Die Karte gehört zur Integration, eine zusätzliche Ressource ist nicht nötig.
 1. Nach der Installation oder einem Update Home Assistant neu starten und warten, bis es vollständig gestartet ist.
 2. Den Browser neu laden oder die App ganz beenden und neu öffnen.
 3. Dashboard bearbeiten, Karte hinzufügen, den Reiter *Nach Karte* öffnen und nach *fridge* suchen.
-4. *Fridge Health* und dann das Gerät auswählen.
+4. *Fridge Health* oder *Fridge Health Mini* und dann das Gerät auswählen.
 
 Fehlt die Karte, zeigt der Browser oder die App noch die alte Seite. Dann noch einmal neu laden.
 
@@ -297,6 +341,15 @@ type: custom:fridge-health-card
 device: GERÄTE_ID
 title: Kühlschrank # optional
 ```
+
+**Mini-Karte**
+
+Sie benötigt nur eine Zeile und passt auch in die halbe Breite. Ein Tipp öffnet die große Karte als Pop-up. Der Typ ist `custom:fridge-health-mini-card`, die Einstellungen sind gleich.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/eXrshock/ha-fridge-health/main/docs/images/mini-de-dark.png">
+  <img src="https://raw.githubusercontent.com/eXrshock/ha-fridge-health/main/docs/images/mini-de-light.png" alt="Mini-Karte in vier Zuständen" width="360">
+</picture>
 
 ### Beispiel-Automation
 
@@ -318,6 +371,13 @@ actions:
 - Bleibt der Zustand auf *Lernt noch*, war vermutlich ein Sensor mehr als 10 % des Tages nicht verfügbar. Die Diagnosedatei zeigt jeden Tag und ob er gültig war.
 - Wird ein ausgewählter Sensor gelöscht, zeigt Home Assistant einen Reparaturhinweis.
 - Die Raumkorrektur (9 % je °C) ist ein Schätzwert und lässt sich in den Optionen ändern.
+
+### Bekannte Grenzen
+
+- Geräte mit Inverter-Kompressor oder automatischem Abtauen (No Frost) passen nicht gut. Die Heizung zählt als Laufzeit des Kompressors.
+- Für Meldungen müssen Home Assistant, Netzwerk und Handy funktionieren. Bei einem Stromausfall kommt keine Meldung.
+- Ein Temperatursensor, der sich 12 Stunden nicht gemeldet hat, zum Beispiel mit leerer Batterie, gilt als nicht erreichbar.
+- Die Diagnosedatei enthält die täglichen Türöffnungen und die Namen deiner Entitäten. Sieh sie dir an, bevor du sie weitergibst. Die Namen deiner Handys werden entfernt.
 
 ### Entfernen
 

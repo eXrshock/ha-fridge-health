@@ -51,6 +51,9 @@
         }
       }
     },
+    "error": {
+      "door_twice": "An opening would be counted twice. Use either this field or the two others with different contacts."
+    },
     "abort": {
       "already_configured": "This power sensor is already in use",
       "reconfigure_successful": "Sensors changed"

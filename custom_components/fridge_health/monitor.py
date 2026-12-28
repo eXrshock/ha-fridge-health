@@ -66,6 +66,7 @@ from .const import (
 from .logic import (
     BETTER_THAN_REFERENCE,
     EVENT_COLDER,
+    EVENT_DEFROSTED,
     EVENT_IMPROVED,
     EVENT_POOR_COOLING,
     EVENT_WARMER,
@@ -81,7 +82,7 @@ from .logic import (
 _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 2
-SAVE_EVERY_MINUTES = 5
+SAVE_EVERY_MINUTES = 15
 # Give other integrations time to start
 MISSING_AFTER_MINUTES = 60
 
@@ -102,6 +103,20 @@ SENSOR_EFFECTS = {
     "sensor_door": (CONF_FRIDGE_DOOR, CONF_FREEZER_DOOR, CONF_SHARED_DOOR),
     "sensor_energy": (CONF_POWER, CONF_ENERGY, CONF_ROOM),
 }
+
+ALERT_SOURCES = {
+    "door": (CONF_FRIDGE_DOOR, CONF_FREEZER_DOOR, CONF_SHARED_DOOR),
+    "fridge_warm": (CONF_FRIDGE_TEMP,),
+    "freezer_warm": (CONF_FREEZER_TEMP,),
+}
+
+# A temperature sensor with an empty battery can keep its last value forever
+TEMPERATURES = {CONF_ROOM, CONF_FRIDGE_TEMP, CONF_FREEZER_TEMP}
+SILENT_AFTER_HOURS = 12
+
+# A message comes again only if the consumption was this much below the notice
+NOTICE_HYSTERESIS = 5
+SEVERITY = {GOOD: 0, NOTICE: 1, WARNING: 2}
 
 MESSAGES = {
     "en": {
@@ -205,6 +220,8 @@ class FridgeMonitor:
         self.result = Assessment()
         self._notified = GOOD
         self._store = get_store(hass, entry.entry_id)
+        # Kept, because the entry already has the new sensors when it is reloaded
+        self._meter: str = entry.data[CONF_ENERGY]
         self._listeners: set[Callable[[], None]] = set()
         self._unavailable: set[str] = set()
         self._missing: dict[str, int] = {}
@@ -220,6 +237,13 @@ class FridgeMonitor:
             self._notified = data["notified"]
             self.alerts = set(data.get("alerts", []))
             self.unreachable = data.get("unreachable", [])
+            if data.get("meter", self._meter) != self._meter:
+                self.calc.forget_meter()
+            for alert, sources in ALERT_SOURCES.items():
+                if alert in self.alerts and not any(map(self.entry.data.get, sources)):
+                    # The sensor was removed, so the alert would never end
+                    self.alerts.discard(alert)
+                    self._notify(alert, None, "clear_notification", "", "")
         now = dt_util.now()
         # Close a day that ended while Home Assistant was off
         self.calc.advance(now)
@@ -256,10 +280,10 @@ class FridgeMonitor:
             self._check_sensors(entities, moment)
             self._update_entities()
 
-        @callback
-        def _final_write(_: Event) -> None:
+        async def _final_write(_: Event) -> None:
+            # A delayed save would come too late now
             self.calc.advance(dt_util.now())
-            self.async_save()
+            await self._store.async_save(self._data())
 
         for remove in (
             async_track_state_change_event(self.hass, list(entities), _state_changed),
@@ -281,6 +305,7 @@ class FridgeMonitor:
         return {
             "calculator": self.calc.dump(),
             "notified": self._notified,
+            "meter": self._meter,
             "alerts": sorted(self.alerts),
             "unreachable": self.unreachable,
         }
@@ -436,9 +461,18 @@ class FridgeMonitor:
         """Tell which sensors have not been reachable for a while."""
         limit = self.options[CONF_SENSOR_MINUTES] * 60
         unreachable = []
-        for entity_id in entities:
+        for entity_id, keys in entities.items():
             state = self.hass.states.get(entity_id)
-            if state and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            silent = (
+                state
+                and TEMPERATURES.intersection(keys)
+                and elapsed(state.last_reported, now) > SILENT_AFTER_HOURS * 3600
+            )
+            if (
+                state
+                and not silent
+                and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+            ):
                 self._unreachable_since.pop(entity_id, None)
             elif entity_id in self.unreachable or (
                 elapsed(self._unreachable_since.setdefault(entity_id, now), now)
@@ -454,11 +488,11 @@ class FridgeMonitor:
             self._notify("sensor", None, "clear_notification", "", "")
             return
         texts = self._texts()
-        keys = {key for entity_id in unreachable for key in entities[entity_id]}
+        missing = {key for entity_id in unreachable for key in entities[entity_id]}
         effects = [
             texts[effect]
             for effect, sources in SENSOR_EFFECTS.items()
-            if keys.intersection(sources)
+            if missing.intersection(sources)
         ]
         names = ", ".join(self._name(entity_id) for entity_id in unreachable)
         self._notify(
@@ -491,6 +525,9 @@ class FridgeMonitor:
                     change=round(abs(event["change"]))
                 )
                 self._notify("info", texts["info"], message, "#1E88E5", "mdi:fridge")
+            if event["type"] in (EVENT_DEFROSTED, EVENT_COLDER, EVENT_WARMER):
+                # What follows is a new situation
+                self._notified = GOOD
         self.calc.new_events.clear()
 
         condition = result.condition
@@ -501,8 +538,7 @@ class FridgeMonitor:
             if (
                 ALERT_CONDITION in self.options[CONF_ALERTS]
                 and not early_notice
-                and condition != self._notified
-                and self._notified != WARNING
+                and SEVERITY[condition] > SEVERITY[self._notified]
             ):
                 if result.cause == EVENT_POOR_COOLING:
                     message = texts[result.cause]
@@ -520,10 +556,17 @@ class FridgeMonitor:
                     "#D32F2F" if condition == WARNING else "#F9A825",
                     "mdi:fridge-alert",
                 )
-            if not early_notice:
+            if not early_notice and SEVERITY[condition] > SEVERITY[self._notified]:
                 self._notified = condition
-        elif condition in (GOOD, BETTER_THAN_REFERENCE):
+        elif (
+            condition in (GOOD, BETTER_THAN_REFERENCE)
+            and self._notified != GOOD
+            and (result.extra_consumption or 0)
+            <= self.options[CONF_NOTICE] - NOTICE_HYSTERESIS
+        ):
             self._notified = GOOD
+            if ALERT_CONDITION in self.options[CONF_ALERTS]:
+                self._notify("condition", None, "clear_notification", "", "")
         self.async_save()
 
     @callback
@@ -550,9 +593,15 @@ class FridgeMonitor:
             if not self.hass.services.has_service("notify", service):
                 _LOGGER.warning("Notify action notify.%s does not exist", service)
                 continue
-            self.hass.async_create_task(
-                self.hass.services.async_call("notify", service, payload)
+            self.hass.async_create_task(self._async_send(service, payload))
+
+    async def _async_send(self, service: str, payload: dict[str, Any]) -> None:
+        try:
+            await self.hass.services.async_call(
+                "notify", service, payload, blocking=True
             )
+        except HomeAssistantError as err:
+            _LOGGER.warning("Message to notify.%s failed: %s", service, err)
 
     # Controls --------------------------------------------------------------
     @callback

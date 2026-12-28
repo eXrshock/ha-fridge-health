@@ -25,6 +25,7 @@ MAX_ROOM_DIFFERENCE = 3.0
 MIN_COVERAGE = 0.9
 MAX_GAP = 3600
 MAX_KWH_STEP = 5
+MIN_FACTOR = 0.2
 PAUSE_SETTLE = 45 * 60
 PAUSE_MIN_LENGTH = 30 * 60
 MAX_RECORDS = 800
@@ -160,6 +161,7 @@ class Day:
             self.known_s >= MIN_COVERAGE * length_s
             and self.room_s >= MIN_COVERAGE * length_s
             and self.running_s > 0
+            and self.kwh_lost_s <= (1 - MIN_COVERAGE) * length_s
             and kwh > 0
             and not self.defrosted
         )
@@ -255,6 +257,7 @@ class Calculator:
         self.temps: Values = {"fridge": None, "freezer": None}
         self.rates: Values = {"fridge": None, "freezer": None}
         self._door_open: dict[str, bool | None] = {}
+        self._door_last: dict[str, bool] = {}
         self._door_changed: dict[str, datetime] = {}
         self._last: datetime | None = None
         self._kwh: float | None = None
@@ -352,15 +355,19 @@ class Calculator:
         known = lost is None or lost.astimezone(now.tzinfo).date() == now.date()
         if self.day and not known:
             self.day.kwh_lost_s += elapsed(midnight(now.date(), now), now)
-        if (
-            self.day
-            and self._kwh is not None
-            and 0 < kwh - self._kwh <= MAX_KWH_STEP
-            and known
-        ):
-            self.day.kwh += kwh - self._kwh
+        if self.day and self._kwh is not None and known:
+            step = kwh - self._kwh
+            if step > MAX_KWH_STEP:
+                # Impossible, so the energy of this day is not known
+                self.day.kwh_lost_s = 24 * 3600
+            elif step > 0:
+                self.day.kwh += step
         self._kwh = kwh
         self._kwh_lost = None
+
+    def forget_meter(self) -> None:
+        """Do not compare the next reading with the one of another meter."""
+        self._kwh = None
 
     def set_temperature(self, part: str, value: float | None) -> None:
         """Handle a new inside temperature."""
@@ -376,14 +383,20 @@ class Calculator:
 
     @property
     def door_state(self) -> bool | None:
-        """Return if any door is open, or None if that is not known."""
+        """Return if any door is open, or None if it may still be open."""
         if self.door_open:
             return True
-        return None if None in self._door_open.values() else False
+        maybe = any(
+            state is None and self._door_last.get(part, True)
+            for part, state in self._door_open.items()
+        )
+        return None if maybe else False
 
     def set_door(self, part: str, is_open: bool | None, now: datetime) -> None:
         """Handle a new door state."""
         previous, self._door_open[part] = self._door_open.get(part), is_open
+        if is_open is not None:
+            self._door_last[part] = is_open
         if is_open is None or is_open == previous:
             return
         self._door_changed[part] = now
@@ -514,7 +527,8 @@ class Calculator:
     def _expected(self, metric: str, room: float, center: dict[str, Any]) -> float:
         value: float = center[metric]
         difference: float = max(-5, min(5, room - center["room"]))
-        return value * (1 + self.correction * difference)
+        # A high correction must not lead to zero in a cold room
+        return value * max(MIN_FACTOR, 1 + self.correction * difference)
 
     def _classify(self, record: dict[str, Any]) -> None:
         center = self._center(self.point)
