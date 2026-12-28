@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+**English**
+
+- First, preliminary assessment after about 12 days instead of 3 weeks
+- Skips days on which the room sensor was probably moved
+- A preliminary reference is discarded when defrosting
+
+**Deutsch**
+
+- Erste, vorläufige Bewertung schon nach etwa 12 Tagen statt 3 Wochen
+- Überspringt Tage, an denen der Raumsensor vermutlich woanders lag
+- Eine vorläufige Referenz wird beim Abtauen verworfen
+
 ## 0.4.0
 
 **English**

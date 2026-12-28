@@ -23,6 +23,7 @@ from custom_components.fridge_health.const import DOMAIN
 from custom_components.fridge_health.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.fridge_health.logic import Assessment
 
 BRAND = Path(__file__).parents[1] / "custom_components" / DOMAIN / "brand"
 
@@ -208,8 +209,11 @@ async def test_assessment_and_notifications(
         await hass.async_block_till_done()
         return value(hass, "condition"), value(hass, "cause"), value(hass, "problem")
 
-    assert await add_days(14, 0.65) == ("learning", "none", "unknown")
-    assert await add_days(7, 0.65) == ("good", "none", "off")
+    assert await add_days(11, 0.65) == ("learning", "none", "unknown")
+    assert await add_days(1, 0.65) == ("good", "none", "off")
+    assert value(hass, "preliminary") == "on"
+    assert await add_days(9, 0.65) == ("good", "none", "off")
+    assert value(hass, "preliminary") == "off"
     assert await add_days(7, 0.8) == ("notice", "ice_or_condenser", "on")
     assert await add_days(7, 0.9) == ("warning", "ice_or_condenser", "on")
     assert len(calls) == 2
@@ -224,6 +228,22 @@ async def test_assessment_and_notifications(
         "poor_cooling",
         "on",
     )
+
+
+async def test_preliminary_notifications(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Test that a preliminary notice is not sent, but a warning is."""
+    calls = async_mock_service(hass, "notify", "mobile_app_a")
+    monitor = entry.runtime_data
+    for condition, count in (("notice", 0), ("warning", 1)):
+        monitor.calc.assess = lambda condition=condition: Assessment(
+            condition, "ice_or_condenser", 35, 12, preliminary=True
+        )
+        monitor._assess()
+        await hass.async_block_till_done()
+        assert len(calls) == count
+    assert "preliminary" in calls[0].data["message"]
 
 
 async def test_new_reference(hass: HomeAssistant, entry: MockConfigEntry) -> None:

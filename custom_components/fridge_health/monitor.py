@@ -104,6 +104,7 @@ MESSAGES = {
         "freezer_seal": "check the freezer door seal",
         "ice_or_condenser": "ice in the freezer or a dirty condenser",
         "info": "Info",
+        "preliminary": " This assessment is still preliminary.",
         "door": "Door is open",
         "door_text": "The door has been open for {minutes} minutes.",
         "fridge_warm": "Fridge too warm",
@@ -129,6 +130,7 @@ MESSAGES = {
         "freezer_seal": "Dichtung am Eisfach prüfen",
         "ice_or_condenser": "Eis im Eisfach oder Kühlkörper verschmutzt",
         "info": "Info",
+        "preliminary": " Diese Bewertung ist noch vorläufig.",
         "door": "Tür steht offen",
         "door_text": "Die Tür ist seit {minutes} Minuten offen.",
         "fridge_warm": "Kühlfach zu warm",
@@ -419,9 +421,12 @@ class FridgeMonitor:
 
         condition = result.condition
         if condition in (NOTICE, WARNING):
-            # Notify when it starts and when a notice becomes a warning
+            # Notify when it starts and when a notice becomes a warning.
+            # A preliminary notice is only shown in Home Assistant.
+            early_notice = result.preliminary and condition == NOTICE
             if (
                 ALERT_CONDITION in self.options[CONF_ALERTS]
+                and not early_notice
                 and condition != self._notified
                 and self._notified != WARNING
             ):
@@ -432,6 +437,8 @@ class FridgeMonitor:
                         extra=round(result.extra_consumption or 0),
                         cause=texts[result.cause],
                     )
+                    if result.preliminary:
+                        message += texts["preliminary"]
                 self._notify(
                     "condition",
                     texts[condition],
@@ -439,7 +446,8 @@ class FridgeMonitor:
                     "#D32F2F" if condition == WARNING else "#F9A825",
                     "mdi:fridge-alert",
                 )
-            self._notified = condition
+            if not early_notice:
+                self._notified = condition
         elif condition in (GOOD, BETTER_THAN_REFERENCE):
             self._notified = GOOD
         self.async_save()

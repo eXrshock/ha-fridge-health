@@ -20,8 +20,8 @@ It only calculates with sensors you already have. It never switches anything, wo
 ### How it works
 
 1. **Collect:** During the day it adds up consumption, compressor runtime, starts, door openings and room temperature. While the compressor is off, it measures how fast the inside warms up.
-2. **Learn:** The first 14 valid days become the reference. Learning starts by itself.
-3. **Compare:** Every night the last 7 valid days are compared with the reference and corrected for the room temperature.
+2. **Learn:** Learning starts by itself. After 7 valid days there is a preliminary reference, after 14 the final one.
+3. **Compare:** After about 12 days there is a preliminary assessment, after 3 weeks the full one. Every night the last 7 valid days are compared with the reference and corrected for the room temperature.
 
 By itself, the reference **only ever gets better, never worse**. Otherwise slow wear would be learned as normal.
 
@@ -43,10 +43,10 @@ By itself, the reference **only ever gets better, never worse**. Otherwise slow 
 
 | Condition | Meaning |
 |---|---|
-| Collecting data | About 3 weeks, or 1 week after defrosting |
+| Collecting data | About 12 days, or 5 days after defrosting with a final reference |
 | Good | Consumption is close to the reference |
 | Better than reference | 10 % or more below the reference |
-| Notice | 15 % or more above the reference |
+| Notice | 15 % or more above the reference. While the assessment is preliminary, no message is sent. |
 | Warning | 30 % or more above the reference |
 | Room too warm or too cold | Room differs by more than 3 °C from the reference, no assessment |
 
@@ -140,8 +140,8 @@ Sie rechnet nur mit Sensoren, die du schon hast. Sie schaltet nichts, arbeitet l
 ### So funktioniert es
 
 1. **Sammeln:** Tagsüber werden Verbrauch, Laufzeit des Kompressors, Starts, Türöffnungen und Raumtemperatur erfasst. Steht der Kompressor, wird gemessen, wie schnell es innen warm wird.
-2. **Lernen:** Die ersten 14 gültigen Tage werden zur Referenz. Das Lernen startet von selbst.
-3. **Vergleichen:** Jede Nacht werden die letzten 7 gültigen Tage mit der Referenz verglichen. Die Raumtemperatur wird dabei herausgerechnet.
+2. **Lernen:** Das Lernen startet von selbst. Nach 7 gültigen Tagen gibt es eine vorläufige Referenz, nach 14 die endgültige.
+3. **Vergleichen:** Nach etwa 12 Tagen gibt es eine vorläufige Bewertung, nach 3 Wochen die volle. Jede Nacht werden die letzten 7 gültigen Tage mit der Referenz verglichen. Die Raumtemperatur wird dabei herausgerechnet.
 
 Von selbst wird die Referenz **nur besser, nie schlechter**. Sonst würde schleichender Verschleiß als normal gelernt.
 
@@ -163,10 +163,10 @@ Von selbst wird die Referenz **nur besser, nie schlechter**. Sonst würde schlei
 
 | Zustand | Bedeutung |
 |---|---|
-| Sammelt Daten | Etwa 3 Wochen, nach dem Abtauen 1 Woche |
+| Sammelt Daten | Etwa 12 Tage, nach dem Abtauen mit endgültiger Referenz 5 Tage |
 | Gut | Verbrauch liegt nahe an der Referenz |
 | Besser als Referenz | Mindestens 10 % unter der Referenz |
-| Hinweis | Mindestens 15 % über der Referenz |
+| Hinweis | Mindestens 15 % über der Referenz. Solange die Bewertung vorläufig ist, kommt keine Meldung. |
 | Warnung | Mindestens 30 % über der Referenz |
 | Raum zu warm oder zu kalt | Raum weicht um mehr als 3 °C von der Referenz ab, keine Bewertung |
 

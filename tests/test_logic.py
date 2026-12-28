@@ -197,6 +197,37 @@ class LogicTest(unittest.TestCase):
                 number += 1
         return calc
 
+    def test_preliminary_assessment(self):
+        calc = self.records((11, {}))
+        self.assertEqual(calc.assess().condition, logic.LEARNING)
+        calc = self.records((12, {}))
+        result = calc.assess()
+        self.assertEqual((result.condition, result.preliminary), (logic.GOOD, True))
+        self.assertEqual(result.days, 12)
+        # The assessment goes on without a break while the reference gets better
+        for number in range(12, 21):
+            self.assertTrue(calc.assess().preliminary)
+            calc.add_record(self.record(number))
+            self.assertEqual(calc.assess().condition, logic.GOOD)
+        result = calc.assess()
+        self.assertEqual((result.preliminary, result.progress), (False, 100))
+
+    def test_early_fault_is_not_learned(self):
+        calc = self.records((7, {}), (20, {"kwh": 0.95}))
+        self.assertEqual(calc.assess().condition, logic.WARNING)
+        self.assertAlmostEqual(calc.assess().reference["kwh"], 0.65)
+
+    def test_defrost_discards_preliminary_reference(self):
+        calc = self.records((9, {"kwh": 0.8}))
+        self.assertTrue(calc.references)
+        calc.add_record(self.record(9, defrosted=True, valid=False))
+        self.assertFalse(calc.references)
+
+    def test_moved_room_sensor(self):
+        calc = self.records((21, {}), (3, {"room": 7}), (4, {}))
+        self.assertEqual(calc.assess().condition, logic.GOOD)
+        self.assertEqual(calc.assess().current["room"], 21)
+
     def test_shopping_day(self):
         shopping = {"kwh": 1.1, "open_minutes": 45}
         calc = self.records((5, {}), (1, shopping), (9, {}))

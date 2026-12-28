@@ -18,6 +18,9 @@ from typing import Any
 
 REFERENCE_DAYS = 14
 COMPARE_DAYS = 7
+# A first assessment is possible earlier, but less exact
+EARLY_REFERENCE_DAYS = 7
+EARLY_COMPARE_DAYS = 5
 MAX_ROOM_DIFFERENCE = 3.0
 MIN_COVERAGE = 0.9
 MAX_GAP = 3600
@@ -39,6 +42,7 @@ DOOR_MORE_OPENINGS = 30
 DOOR_LONGER_OPEN = 50
 DOOR_MIN_EXTRA_MINUTES = 5
 UNUSUAL_OPEN_MINUTES = 30
+UNUSUAL_ROOM_DIFFERENCE = 5
 
 LEARNING = "learning"
 GOOD = "good"
@@ -187,6 +191,7 @@ class Assessment:
     cause: str = CAUSE_NONE
     extra_consumption: float | None = None
     days: int = 0
+    preliminary: bool = False
     reference: Values | None = None
     current: Values | None = None
     change: dict[str, int | None] = field(default_factory=dict)
@@ -418,16 +423,35 @@ class Calculator:
             if not self._after_defrost(record["date"]):
                 self._event(EVENT_DEFROSTED, record["date"])
             self.last_defrost = record["date"]
+            # A preliminary reference may have been learned with ice
+            self.references = {
+                point: entry
+                for point, entry in self.references.items()
+                if entry.get("final", True)
+            }
             self._pending = []
             return
         if self._after_defrost(record["date"]):
             # Still cooling down
+            record["valid"] = False
+        if self._room_sensor_moved(record):
             record["valid"] = False
         if not record["valid"] or self.start is None or record["date"] <= self.start:
             return
         self._classify(record)
         self._freeze_reference()
         self._improve_reference(record["date"])
+
+    def _room_sensor_moved(self, record: dict[str, Any]) -> bool:
+        """Return if the room temperature jumped, compared with the last week."""
+        rooms = [
+            day["room"] for day in self.records[-8:-1] if day.get("room") is not None
+        ]
+        return (
+            len(rooms) >= POINT_CONFIRM_DAYS
+            and record["room"] is not None
+            and abs(record["room"] - median(rooms)) > UNUSUAL_ROOM_DIFFERENCE
+        )
 
     def _after_defrost(self, day: str) -> bool:
         return self.last_defrost is not None and (
@@ -522,39 +546,57 @@ class Calculator:
 
     # Reference -------------------------------------------------------------
     def _freeze_reference(self) -> None:
-        if self.point in self.references:
+        """Learn a preliminary reference and replace it when more days are known."""
+        entry = self.references.get(self.point)
+        if entry and entry.get("final", True):
             return
-        days = [
-            day
-            for day in self._days(self.point)
-            # Days with ice are no good reference
-            if self.last_defrost is None or day["date"] > self.last_defrost
-        ]
-        days = self._usual(days)
-        if len(days) >= REFERENCE_DAYS:
-            self._set_reference(days[:REFERENCE_DAYS])
+        days = self._usual(
+            [
+                day
+                for day in self._days(self.point)
+                # Days with ice are no good reference
+                if self.last_defrost is None or day["date"] > self.last_defrost
+            ]
+        )
+        if entry is None and len(days) >= EARLY_REFERENCE_DAYS:
+            self._set_reference(days[:EARLY_REFERENCE_DAYS], final=False)
+        elif entry and len(days) >= REFERENCE_DAYS:
+            days = days[:REFERENCE_DAYS]
+            if self._extra(days[EARLY_REFERENCE_DAYS:], entry["values"]) < self.warning:
+                self._set_reference(days, final=True)
+            else:
+                # Do not learn a fault that began in the meantime
+                entry["final"] = True
 
     @staticmethod
     def _usual(days: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Leave out days on which the door was open for an unusually long time."""
-        known = [
-            day["open_minutes"] for day in days if day.get("open_minutes") is not None
-        ]
-        if not known:
+        """Leave out days with a very long open door or a moved room sensor."""
+        if not days:
             return days
-        limit = max(UNUSUAL_OPEN_MINUTES, 3 * median(known))
-        return [day for day in days if (day.get("open_minutes") or 0) <= limit]
+        longest = max(
+            UNUSUAL_OPEN_MINUTES,
+            3 * median(day.get("open_minutes") or 0 for day in days),
+        )
+        room = median(day["room"] for day in days)
+        return [
+            day
+            for day in days
+            if (day.get("open_minutes") or 0) <= longest
+            and abs(day["room"] - room) <= UNUSUAL_ROOM_DIFFERENCE
+        ]
 
-    def _set_reference(self, days: list[dict[str, Any]]) -> None:
+    def _set_reference(self, days: list[dict[str, Any]], *, final: bool) -> None:
         self.references[self.point] = {
+            "since": days[EARLY_REFERENCE_DAYS - 1]["date"],
             "until": days[-1]["date"],
+            "final": final,
             "values": _summary(days),
         }
 
-    def _recent(self, count: int) -> list[dict[str, Any]]:
-        entry = self.references[self.point]
-        start = max(entry["until"], self.last_defrost or "")
-        return [day for day in self._days(self.point) if day["date"] > start][-count:]
+    def _after(self, day: str) -> list[dict[str, Any]]:
+        """Return the valid days after a day and after the last defrosting."""
+        start = max(day, self.last_defrost or "")
+        return [record for record in self._days(self.point) if record["date"] > start]
 
     def _extra(self, days: list[dict[str, Any]], ref: dict[str, Any]) -> float:
         ratios = [
@@ -567,8 +609,11 @@ class Calculator:
         """Use a better reference if nothing else explains the lower consumption."""
         if self.point not in self.references:
             return
-        days = self._recent(REFERENCE_DAYS)
-        ref = self.references[self.point]["values"]
+        entry = self.references[self.point]
+        if not entry.get("final", True):
+            return
+        days = self._after(entry["until"])[-REFERENCE_DAYS:]
+        ref = entry["values"]
         if len(days) < REFERENCE_DAYS:
             return
         extra = self._extra(days, ref)
@@ -596,7 +641,7 @@ class Calculator:
             or max(warmer) > BETTER_MAX_WARMER
         ):
             return
-        self._set_reference(days)
+        self._set_reference(days, final=True)
         self._event(EVENT_IMPROVED, today, change=extra)
 
     # Assessment ------------------------------------------------------------
@@ -629,10 +674,17 @@ class Calculator:
                 LEARNING, days=min(len(self._usual(days)), REFERENCE_DAYS)
             )
         ref = entry["values"]
-        recent = self._recent(COMPARE_DAYS)
-        count = REFERENCE_DAYS + len(recent)
-        if len(recent) < COMPARE_DAYS:
+        recent = self._after(entry.get("since", entry["until"]))
+        if entry.get("final", True):
+            later = len(self._after(entry["until"]))
+            count = REFERENCE_DAYS + min(later, COMPARE_DAYS)
+        else:
+            later = 0
+            count = EARLY_REFERENCE_DAYS + min(len(recent), COMPARE_DAYS)
+        if len(recent) < EARLY_COMPARE_DAYS:
             return Assessment(LEARNING, days=count, reference=ref)
+        recent = recent[-COMPARE_DAYS:]
+        preliminary = later < COMPARE_DAYS
 
         current = _summary(recent)
         extra = self._extra(recent, ref)
@@ -658,7 +710,9 @@ class Calculator:
                 cause = CAUSE_FREEZER_SEAL
             else:
                 cause = CAUSE_ICE
-        return Assessment(condition, cause, extra, count, ref, current, change)
+        return Assessment(
+            condition, cause, extra, count, preliminary, ref, current, change
+        )
 
     # Storage ---------------------------------------------------------------
     def dump(self) -> dict[str, Any]:

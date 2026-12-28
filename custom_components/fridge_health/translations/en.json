@@ -161,6 +161,9 @@
       "problem": {
         "name": "Problem"
       },
+      "preliminary": {
+        "name": "Assessment preliminary"
+      },
       "door_open_too_long": {
         "name": "Door open too long"
       },

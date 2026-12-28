@@ -47,6 +47,11 @@
         "default": "mdi:thermometer-chevron-up"
       }
     },
+    "binary_sensor": {
+      "preliminary": {
+        "default": "mdi:progress-clock"
+      }
+    },
     "button": {
       "new_reference": {
         "default": "mdi:flag-checkered"

@@ -6,6 +6,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -43,6 +44,7 @@ async def async_setup_entry(
     entities: list[BinarySensorEntity] = [
         CompressorSensor(monitor),
         ProblemSensor(monitor),
+        PreliminarySensor(monitor),
     ]
     entities.extend(
         AlertSensor(monitor, alert, key)
@@ -86,6 +88,21 @@ class CompressorSensor(FridgeEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         """Return if the compressor is running."""
         return self.monitor.calc.compressor
+
+
+class PreliminarySensor(FridgeEntity, BinarySensorEntity):
+    """On while the assessment is based on only a few days."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, monitor: FridgeMonitor) -> None:
+        """Initialize the sensor."""
+        super().__init__(monitor, "preliminary")
+
+    @property
+    def is_on(self) -> bool:
+        """Return if the assessment is preliminary."""
+        return self.monitor.result.preliminary
 
 
 class ProblemSensor(FridgeEntity, BinarySensorEntity):
