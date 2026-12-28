@@ -9,6 +9,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 import pytest
@@ -19,7 +20,7 @@ from pytest_homeassistant.common import (
 )
 from pytest_homeassistant.typing import ClientSessionGenerator
 
-from custom_components.fridge_health.const import DOMAIN
+from custom_components.fridge_health.const import ALERTS, DOMAIN
 from custom_components.fridge_health.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -129,6 +130,7 @@ async def test_options(hass: HomeAssistant, entry: MockConfigEntry) -> None:
         "fridge_limit": 10,
         "freezer_limit": -10,
         "warm_minutes": 60,
+        "sensor_minutes": 60,
         "notice": 40,
         "warning": 30,
         "threshold": 30,
@@ -359,10 +361,18 @@ async def test_door_and_temperature_alerts(
     assert value(hass, "freezer_too_warm") == "on"
     assert value(hass, "fridge_too_warm") == "off"
     assert "-5" in calls[2].data["message"]
-    # An unavailable sensor ends the alert
+    # The alert goes on while the sensor is unavailable, also after a restart
     hass.states.async_set("sensor.freezer", "unavailable")
     await hass.async_block_till_done()
+    assert value(hass, "freezer_too_warm") == "on"
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert value(hass, "freezer_too_warm") == "on"
+    assert len(calls) == 3
+    hass.states.async_set("sensor.freezer", "-18", attributes)
+    await hass.async_block_till_done()
     assert value(hass, "freezer_too_warm") == "off"
+    assert calls[3].data["message"] == "clear_notification"
 
 
 async def test_alerts_can_be_turned_off(
@@ -385,3 +395,63 @@ async def test_alerts_can_be_turned_off(
     set_states(hass)
     await hass.async_block_till_done()
     assert not calls
+
+
+async def test_unreachable_sensor(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test the message for sensors that are not reachable."""
+    calls = async_mock_service(hass, "notify", "mobile_app_a")
+
+    async def wait(minutes: int) -> None:
+        for _ in range(minutes):
+            freezer.tick(60)
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+
+    hass.states.async_set("sensor.freezer", "unavailable", {"friendly_name": "Ice"})
+    await wait(59)
+    assert not calls
+    await wait(3)
+    assert len(calls) == 1
+    assert calls[0].data["message"].startswith("Ice. A compartment")
+    assert value(hass, "sensor_unreachable") == "on"
+    hass.states.async_set("binary_sensor.fridge", "unavailable")
+    await wait(62)
+    assert len(calls) == 2
+    assert "door" in calls[1].data["message"]
+    set_states(hass)
+    await hass.async_block_till_done()
+    assert calls[-1].data["message"] == "clear_notification"
+    assert value(hass, "sensor_unreachable") == "off"
+
+
+async def test_migration(hass: HomeAssistant) -> None:
+    """Test that a new kind of message is turned on for existing entries."""
+    set_states(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=DATA, options={"alerts": ["door"]}, minor_version=1
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.options["alerts"] == ["door", "sensor"]
+    assert entry.minor_version == 2
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+async def test_options_are_translated(hass: HomeAssistant, language: str) -> None:
+    """Test that every message kind has a label."""
+    texts = await async_get_translations(hass, language, "selector", [DOMAIN])
+    for alert in ALERTS:
+        assert texts[f"component.{DOMAIN}.selector.alerts.options.{alert}"]
+
+
+async def test_option_labels(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Test that the labels do not depend on the cache of the frontend."""
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    field = next(
+        value for key, value in result["data_schema"].schema.items() if key == "alerts"
+    )
+    labels = {item["value"]: item["label"] for item in field.config["options"]}
+    assert list(labels) == ALERTS
+    assert labels["door"] == "Door is open"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
 
-from .const import PLATFORMS
+from .const import ALERT_SENSOR, CONF_ALERTS, PLATFORMS
 from .monitor import FridgeConfigEntry, FridgeMonitor, get_store
 
 
@@ -14,6 +14,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: FridgeConfigEntry) -> bo
     await monitor.async_start()
     entry.runtime_data = monitor
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: FridgeConfigEntry) -> bool:
+    """Turn on messages that are new since the options were saved."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        if CONF_ALERTS in options:
+            options[CONF_ALERTS] = [*options[CONF_ALERTS], ALERT_SENSOR]
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 

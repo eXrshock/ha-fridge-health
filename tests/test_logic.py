@@ -345,6 +345,30 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(result.condition, logic.GOOD)
         self.assertLess(max(day["kwh"] for day in sim.calc.records), 0.7)
 
+    def test_energy_during_outage(self):
+        sim = Simulation()
+        sim.run(1.3)
+        sim.calc.set_compressor(None, sim.now)
+        sim.calc.set_energy(None, sim.now)
+        sim.run(2 / 24, offline=True)
+        sim.meter += 0.05
+        sim.run(1)
+        day = sim.calc.records[1]
+        self.assertTrue(day["valid"])
+        self.assertAlmostEqual(day["kwh"], 0.65, delta=0.01)
+
+    def test_energy_during_outage_over_midnight(self):
+        sim = Simulation()
+        sim.run(1.96)
+        sim.calc.set_compressor(None, sim.now)
+        sim.calc.set_energy(None, sim.now)
+        sim.run(0.08, offline=True)
+        sim.meter += 0.05
+        sim.run(1)
+        for day in sim.calc.records[1:3]:
+            self.assertTrue(day["valid"])
+            self.assertAlmostEqual(day["kwh"], 0.6, delta=0.03)
+
     def test_restart(self):
         sim = self.reference()
         sim.run(0.5)

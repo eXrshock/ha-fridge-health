@@ -48,6 +48,12 @@
       }
     },
     "binary_sensor": {
+      "sensor_unreachable": {
+        "default": "mdi:access-point",
+        "state": {
+          "on": "mdi:access-point-off"
+        }
+      },
       "preliminary": {
         "default": "mdi:progress-clock"
       }

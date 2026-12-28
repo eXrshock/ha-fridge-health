@@ -59,6 +59,7 @@
           "fridge_limit": "Fridge too warm above",
           "freezer_limit": "Freezer too warm above",
           "warm_minutes": "Too warm for longer than",
+          "sensor_minutes": "Sensor not reachable for longer than",
           "notice": "Notice from",
           "warning": "Warning from",
           "threshold": "Compressor is running above",
@@ -83,7 +84,8 @@
         "condition": "Notice and warning about wear",
         "info": "Information, for example a changed thermostat",
         "door": "Door is open",
-        "warm": "Too warm inside"
+        "warm": "Too warm inside",
+        "sensor": "Sensor not reachable"
       }
     }
   },
@@ -160,6 +162,9 @@
       },
       "problem": {
         "name": "Problem"
+      },
+      "sensor_unreachable": {
+        "name": "Sensor not reachable"
       },
       "preliminary": {
         "name": "Assessment preliminary"

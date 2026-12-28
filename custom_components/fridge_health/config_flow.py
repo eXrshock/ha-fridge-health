@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_NAME, PERCENTAGE
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 import probatio
 
 from .const import (
@@ -32,6 +33,7 @@ from .const import (
     CONF_NOTIFY,
     CONF_POWER,
     CONF_ROOM,
+    CONF_SENSOR_MINUTES,
     CONF_SHARED_DOOR,
     CONF_THRESHOLD,
     CONF_WARM_MINUTES,
@@ -87,6 +89,7 @@ class FridgeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up an appliance."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -152,6 +155,11 @@ class FridgeHealthOptionsFlow(OptionsFlowWithReload):
             if service.startswith("mobile_app_")
         }
         phones.update(current.get(CONF_NOTIFY, []))
+        # The frontend caches translations, so a label that is new after an update would
+        # be missing until it is reloaded. The labels sent here are used in that case.
+        labels = await async_get_translations(
+            self.hass, self.hass.config.language, "selector", [DOMAIN]
+        )
         schema = probatio.Schema(
             {
                 probatio.Optional(CONF_NOTIFY, default=[]): selector.SelectSelector(
@@ -163,13 +171,27 @@ class FridgeHealthOptionsFlow(OptionsFlowWithReload):
                 ),
                 probatio.Optional(CONF_ALERTS, default=[]): selector.SelectSelector(
                     selector.SelectSelectorConfig(
-                        options=ALERTS, multiple=True, translation_key="alerts"
+                        options=[
+                            selector.SelectOptionDict(
+                                value=alert,
+                                label=labels.get(
+                                    f"component.{DOMAIN}.selector.alerts"
+                                    f".options.{alert}",
+                                    alert,
+                                ),
+                            )
+                            for alert in ALERTS
+                        ],
+                        multiple=True,
+                        mode=selector.SelectSelectorMode.LIST,
+                        translation_key="alerts",
                     )
                 ),
                 probatio.Required(CONF_DOOR_MINUTES): _number(1, 60, "min"),
                 probatio.Required(CONF_FRIDGE_LIMIT): _number(4, 20, "°C"),
                 probatio.Required(CONF_FREEZER_LIMIT): _number(-25, 0, "°C"),
                 probatio.Required(CONF_WARM_MINUTES): _number(5, 240, "min"),
+                probatio.Required(CONF_SENSOR_MINUTES): _number(5, 1440, "min"),
                 probatio.Required(CONF_NOTICE): _number(5, 100, PERCENTAGE),
                 probatio.Required(CONF_WARNING): _number(10, 200, PERCENTAGE),
                 probatio.Required(CONF_THRESHOLD): _number(5, 500, "W"),

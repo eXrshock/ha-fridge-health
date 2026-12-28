@@ -45,6 +45,7 @@ async def async_setup_entry(
         CompressorSensor(monitor),
         ProblemSensor(monitor),
         PreliminarySensor(monitor),
+        UnreachableSensor(monitor),
     ]
     entities.extend(
         AlertSensor(monitor, alert, key)
@@ -88,6 +89,27 @@ class CompressorSensor(FridgeEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         """Return if the compressor is running."""
         return self.monitor.calc.compressor
+
+
+class UnreachableSensor(FridgeEntity, BinarySensorEntity):
+    """On while a source sensor has not been reachable for a while."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, monitor: FridgeMonitor) -> None:
+        """Initialize the sensor."""
+        super().__init__(monitor, "sensor_unreachable")
+
+    @property
+    def is_on(self) -> bool:
+        """Return if a sensor is not reachable."""
+        return bool(self.monitor.unreachable)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, list[str]]:
+        """Return which sensors are affected."""
+        return {"sensors": self.monitor.unreachable}
 
 
 class PreliminarySensor(FridgeEntity, BinarySensorEntity):

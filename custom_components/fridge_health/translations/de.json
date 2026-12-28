@@ -59,6 +59,7 @@
           "fridge_limit": "Kühlfach zu warm ab",
           "freezer_limit": "Eisfach zu warm ab",
           "warm_minutes": "Zu warm länger als",
+          "sensor_minutes": "Sensor nicht erreichbar länger als",
           "notice": "Hinweis ab",
           "warning": "Warnung ab",
           "threshold": "Kompressor läuft ab",
@@ -83,7 +84,8 @@
         "condition": "Hinweis und Warnung zum Verschleiß",
         "info": "Infos, zum Beispiel verstellter Regler",
         "door": "Tür steht offen",
-        "warm": "Innen zu warm"
+        "warm": "Innen zu warm",
+        "sensor": "Sensor nicht erreichbar"
       }
     }
   },
@@ -160,6 +162,9 @@
       },
       "problem": {
         "name": "Problem"
+      },
+      "sensor_unreachable": {
+        "name": "Sensor nicht erreichbar"
       },
       "preliminary": {
         "name": "Bewertung vorläufig"

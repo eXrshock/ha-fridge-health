@@ -39,6 +39,7 @@ from .const import (
     ALERT_CONDITION,
     ALERT_DOOR,
     ALERT_INFO,
+    ALERT_SENSOR,
     ALERT_WARM,
     CONF_ALERTS,
     CONF_CORRECTION,
@@ -54,6 +55,7 @@ from .const import (
     CONF_NOTIFY,
     CONF_POWER,
     CONF_ROOM,
+    CONF_SENSOR_MINUTES,
     CONF_SHARED_DOOR,
     CONF_THRESHOLD,
     CONF_WARM_MINUTES,
@@ -94,6 +96,13 @@ SOURCES = (
     CONF_SHARED_DOOR,
 )
 
+# What does not work while a sensor is not reachable
+SENSOR_EFFECTS = {
+    "sensor_warm": (CONF_FRIDGE_TEMP, CONF_FREEZER_TEMP),
+    "sensor_door": (CONF_FRIDGE_DOOR, CONF_FREEZER_DOOR, CONF_SHARED_DOOR),
+    "sensor_energy": (CONF_POWER, CONF_ENERGY, CONF_ROOM),
+}
+
 MESSAGES = {
     "en": {
         NOTICE: "Notice",
@@ -112,6 +121,10 @@ MESSAGES = {
         "warm_text": "It has been warmer than {limit} °C inside for {minutes} minutes, "
         "now {value} °C.",
         "warm_defrost": " This is normal while defrosting.",
+        "sensor": "Sensor not reachable",
+        "sensor_warm": "A compartment that is too warm cannot be detected.",
+        "sensor_door": "An open door cannot be detected.",
+        "sensor_energy": "The consumption is not assessed.",
         "poor_cooling": "The compressor runs longer, but it gets warmer inside. "
         "Please check the appliance and the food.",
         EVENT_COLDER: "It is now about {change} °C colder inside. Was the thermostat "
@@ -138,6 +151,10 @@ MESSAGES = {
         "warm_text": "Innen ist es seit {minutes} Minuten wärmer als {limit} °C, "
         "jetzt {value} °C.",
         "warm_defrost": " Beim Abtauen ist das normal.",
+        "sensor": "Sensor nicht erreichbar",
+        "sensor_warm": "Ein zu warmes Fach kann nicht erkannt werden.",
+        "sensor_door": "Eine offene Tür kann nicht erkannt werden.",
+        "sensor_energy": "Der Verbrauch wird nicht bewertet.",
         "poor_cooling": "Der Kompressor läuft länger, trotzdem wird es innen wärmer. "
         "Bitte Gerät und Lebensmittel prüfen.",
         EVENT_COLDER: "Innen ist es jetzt etwa {change} °C kälter. Wurde der Regler "
@@ -150,8 +167,8 @@ MESSAGES = {
 }
 
 
-def _above(value: float | None, limit: float) -> bool:
-    return value is not None and value > limit
+def _above(value: float | None, limit: float) -> bool | None:
+    return None if value is None else value > limit
 
 
 type FridgeConfigEntry = ConfigEntry[FridgeMonitor]
@@ -193,12 +210,16 @@ class FridgeMonitor:
         self._missing: dict[str, int] = {}
         self._alert_since: dict[str, datetime] = {}
         self.alerts: set[str] = set()
+        self._unreachable_since: dict[str, datetime] = {}
+        self.unreachable: list[str] = []
 
     async def async_start(self) -> None:
         """Load saved data and start listening."""
         if data := await self._store.async_load():
             self.calc.load(data["calculator"])
             self._notified = data["notified"]
+            self.alerts = set(data.get("alerts", []))
+            self.unreachable = data.get("unreachable", [])
         now = dt_util.now()
         # Close a day that ended while Home Assistant was off
         self.calc.advance(now)
@@ -218,6 +239,8 @@ class FridgeMonitor:
             if closed:
                 self._assess()
             self._check_alerts(moment)
+            if self.unreachable:
+                self._check_sensors(entities, moment)
             self._update_entities()
 
         @callback
@@ -230,6 +253,7 @@ class FridgeMonitor:
             for entity_id in entities:
                 self._check_missing(entity_id)
             self._check_alerts(moment)
+            self._check_sensors(entities, moment)
             self._update_entities()
 
         @callback
@@ -254,7 +278,12 @@ class FridgeMonitor:
         await self._store.async_save(self._data())
 
     def _data(self) -> dict[str, Any]:
-        return {"calculator": self.calc.dump(), "notified": self._notified}
+        return {
+            "calculator": self.calc.dump(),
+            "notified": self._notified,
+            "alerts": sorted(self.alerts),
+            "unreachable": self.unreachable,
+        }
 
     @callback
     def async_save(self) -> None:
@@ -352,7 +381,7 @@ class FridgeMonitor:
             (
                 "door",
                 ALERT_DOOR,
-                self.calc.door_open,
+                self.calc.door_state,
                 options[CONF_DOOR_MINUTES],
             ),
             (
@@ -368,6 +397,9 @@ class FridgeMonitor:
                 options[CONF_WARM_MINUTES],
             ),
         ):
+            if active is None:
+                # Unknown: keep a running alert until there is a good value again
+                continue
             if not active:
                 self._alert_since.pop(alert, None)
                 if alert in self.alerts:
@@ -398,6 +430,48 @@ class FridgeMonitor:
                     message += texts["warm_defrost"]
                 icon = "mdi:thermometer-alert"
             self._notify(alert, texts[alert], message, "#D32F2F", icon, urgent=True)
+
+    @callback
+    def _check_sensors(self, entities: dict[str, list[str]], now: datetime) -> None:
+        """Tell which sensors have not been reachable for a while."""
+        limit = self.options[CONF_SENSOR_MINUTES] * 60
+        unreachable = []
+        for entity_id in entities:
+            state = self.hass.states.get(entity_id)
+            if state and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                self._unreachable_since.pop(entity_id, None)
+            elif entity_id in self.unreachable or (
+                elapsed(self._unreachable_since.setdefault(entity_id, now), now)
+                >= limit
+            ):
+                unreachable.append(entity_id)
+        if unreachable == self.unreachable:
+            return
+        self.unreachable = unreachable
+        if ALERT_SENSOR not in self.options[CONF_ALERTS]:
+            return
+        if not unreachable:
+            self._notify("sensor", None, "clear_notification", "", "")
+            return
+        texts = self._texts()
+        keys = {key for entity_id in unreachable for key in entities[entity_id]}
+        effects = [
+            texts[effect]
+            for effect, sources in SENSOR_EFFECTS.items()
+            if keys.intersection(sources)
+        ]
+        names = ", ".join(self._name(entity_id) for entity_id in unreachable)
+        self._notify(
+            "sensor",
+            texts["sensor"],
+            f"{names}. {' '.join(effects)}",
+            "#F9A825",
+            "mdi:access-point-off",
+        )
+
+    def _name(self, entity_id: str) -> str:
+        state = self.hass.states.get(entity_id)
+        return state.name if state else entity_id
 
     def _texts(self) -> dict[str, str]:
         return MESSAGES.get(self.hass.config.language[:2], MESSAGES["en"])

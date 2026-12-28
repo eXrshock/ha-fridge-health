@@ -144,15 +144,23 @@ class Day:
     temp_min: dict[str, float] = field(default_factory=dict)
     freezer_rates: list[float] = field(default_factory=list)
     fridge_rates: list[float] = field(default_factory=list)
+    # Time around midnight for which the energy is not known
+    kwh_lost_s: float = 0
 
     def close(self, length_s: float) -> dict[str, Any]:
         """Turn the totals into a record."""
-        hours = self.running_s / 3600
+        # Extrapolate to the whole day. The meter itself goes on counting during an
+        # outage, so energy is only missing if the outage lasted over midnight.
+        kwh = self.kwh
+        if self.kwh_lost_s < length_s / 2:
+            kwh *= length_s / (length_s - self.kwh_lost_s)
+        duty = self.running_s / self.known_s if self.known_s else 0
+        hours = duty * length_s / 3600
         valid = (
             self.known_s >= MIN_COVERAGE * length_s
             and self.room_s >= MIN_COVERAGE * length_s
             and self.running_s > 0
-            and self.kwh > 0
+            and kwh > 0
             and not self.defrosted
         )
         return {
@@ -160,12 +168,12 @@ class Day:
             "valid": valid,
             "point": None,
             "defrosted": self.defrosted,
-            "kwh": round(self.kwh, 4),
+            "kwh": round(kwh, 4),
             "room": round(self.room_sum / self.room_s, 2) if self.room_s else None,
             "duty": round(self.running_s / self.known_s * 100, 2)
             if self.known_s
             else None,
-            "watts": round(self.kwh * 1000 / hours, 1) if hours else None,
+            "watts": round(kwh * 1000 / hours, 1) if hours else None,
             "starts": self.starts,
             "openings": self.fridge_openings
             + self.freezer_openings
@@ -267,7 +275,13 @@ class Calculator:
             start = date.fromisoformat(self.day.date)
             end = midnight(start + timedelta(days=1), now)
             self._account(end)
-            self.add_record(self.day.close(elapsed(midnight(start, now), end)))
+            begin = midnight(start, now)
+            if self._kwh_lost:
+                since = self._kwh_lost
+                self.day.kwh_lost_s += elapsed(begin, end) - max(
+                    0, elapsed(begin, since)
+                )
+            self.add_record(self.day.close(elapsed(begin, end)))
             self.day = Day(today.isoformat())
             if end.date() < today:
                 # Home Assistant was off for more than a day
@@ -327,17 +341,22 @@ class Calculator:
         self._pause_since = now if running is False and previous else None
 
     def set_energy(self, kwh: float | None, now: datetime) -> None:
-        """Handle a meter reading. Jumps after long outages are not counted."""
+        """Handle a meter reading."""
         if kwh is None:
             if self._kwh_lost is None:
                 self._kwh_lost = now
             return
-        outage = elapsed(self._kwh_lost, now) if self._kwh_lost else 0
+        # The meter goes on counting during an outage. That energy belongs to today,
+        # unless the outage began on another day.
+        lost = self._kwh_lost
+        known = lost is None or lost.astimezone(now.tzinfo).date() == now.date()
+        if self.day and not known:
+            self.day.kwh_lost_s += elapsed(midnight(now.date(), now), now)
         if (
             self.day
             and self._kwh is not None
             and 0 < kwh - self._kwh <= MAX_KWH_STEP
-            and outage <= MAX_GAP
+            and known
         ):
             self.day.kwh += kwh - self._kwh
         self._kwh = kwh
@@ -354,6 +373,13 @@ class Calculator:
     def door_open(self) -> bool:
         """Return if any door is open."""
         return any(self._door_open.values())
+
+    @property
+    def door_state(self) -> bool | None:
+        """Return if any door is open, or None if that is not known."""
+        if self.door_open:
+            return True
+        return None if None in self._door_open.values() else False
 
     def set_door(self, part: str, is_open: bool | None, now: datetime) -> None:
         """Handle a new door state."""

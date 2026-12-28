@@ -57,8 +57,9 @@ By itself, the reference **only ever gets better, never worse**. Otherwise slow 
 | Door is open | after 5 minutes |
 | Fridge too warm | above 10 °C for 60 minutes |
 | Freezer too warm | above -10 °C for 60 minutes |
+| Sensor not reachable | for 60 minutes |
 
-Choose the phones, the messages and the limits in the options. The message disappears when the door is closed or the temperature is fine again. Each of them is also available as a binary sensor.
+Choose the phones, the messages and the limits in the options. Every message can be turned off. It disappears when the door is closed or the temperature is fine again. If the sensor fails in the meantime, the message stays until there is a good value. Each of them is also available as a binary sensor.
 
 ### Possible causes
 
@@ -177,8 +178,9 @@ Von selbst wird die Referenz **nur besser, nie schlechter**. Sonst würde schlei
 | Tür steht offen | nach 5 Minuten |
 | Kühlfach zu warm | über 10 °C für 60 Minuten |
 | Eisfach zu warm | über -10 °C für 60 Minuten |
+| Sensor nicht erreichbar | für 60 Minuten |
 
-Handys, Meldungen und Grenzwerte werden in den Optionen ausgewählt. Die Meldung verschwindet, wenn die Tür zu ist oder die Temperatur wieder stimmt. Jede davon gibt es auch als Binärsensor.
+Handys, Meldungen und Grenzwerte werden in den Optionen ausgewählt. Jede Meldung lässt sich abschalten. Sie verschwindet, wenn die Tür zu ist oder die Temperatur wieder stimmt. Fällt der Sensor zwischendurch aus, bleibt sie, bis wieder ein guter Wert da ist. Jede davon gibt es auch als Binärsensor.
 
 ### Mögliche Ursachen
 
