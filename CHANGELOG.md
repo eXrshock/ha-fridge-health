@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Ignores impossible sensor values and unknown units / Ignoriert unmögliche Messwerte und unbekannte Einheiten
+
 ## 0.2.1
 
 **English**

@@ -21,6 +21,7 @@ COMPARE_DAYS = 7
 MAX_ROOM_DIFFERENCE = 3.0
 MIN_COVERAGE = 0.9
 MAX_GAP = 3600
+MAX_KWH_STEP = 5
 PAUSE_SETTLE = 45 * 60
 PAUSE_MIN_LENGTH = 30 * 60
 MAX_RECORDS = 800
@@ -294,7 +295,12 @@ class Calculator:
                 self._kwh_lost = now
             return
         outage = elapsed(self._kwh_lost, now) if self._kwh_lost else 0
-        if self.day and self._kwh is not None and kwh > self._kwh and outage <= MAX_GAP:
+        if (
+            self.day
+            and self._kwh is not None
+            and 0 < kwh - self._kwh <= MAX_KWH_STEP
+            and outage <= MAX_GAP
+        ):
             self.day.kwh += kwh - self._kwh
         self._kwh = kwh
         self._kwh_lost = None

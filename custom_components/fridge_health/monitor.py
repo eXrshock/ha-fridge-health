@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 import logging
+from math import isfinite
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -19,6 +20,7 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -229,13 +231,14 @@ class FridgeMonitor:
         if state is None:
             return None
         try:
-            return converter.convert(
+            value = converter.convert(
                 float(state.state),
                 state.attributes.get(ATTR_UNIT_OF_MEASUREMENT, unit),
                 unit,
             )
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, HomeAssistantError):
             return None
+        return value if isfinite(value) else None
 
     def _door(self, key: str) -> bool | None:
         state = self.hass.states.get(self.entry.data[key])

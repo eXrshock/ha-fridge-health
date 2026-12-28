@@ -260,3 +260,23 @@ async def test_icon(hass: HomeAssistant, hass_client: ClientSessionGenerator) ->
         )
         assert response.status == HTTPStatus.OK
         assert await response.read() == (BRAND / image).read_bytes()
+
+
+async def test_impossible_values(
+    hass: HomeAssistant, entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Test that impossible values and units cause no errors."""
+    calc = entry.runtime_data.calc
+    units = {"sensor.power": "W", "sensor.energy": "kWh"}
+    for state in ("unknown", "", "abc", "nan", "inf", "-inf", "-5", "1e400", "9999999"):
+        for entity_id in DATA.values():
+            for unit in ("nonsense", None, units.get(entity_id, "°C")):
+                hass.states.async_set(entity_id, state, {"unit_of_measurement": unit})
+                await hass.async_block_till_done()
+            hass.states.async_remove(entity_id)
+            await hass.async_block_till_done()
+    assert calc.day.kwh == 0
+    calc.advance(dt_util.now() + timedelta(days=1))
+    entry.runtime_data._assess()
+    json.dumps(calc.dump(), allow_nan=False)
+    assert not [record for record in caplog.records if record.levelname == "ERROR"]
