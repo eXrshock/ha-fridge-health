@@ -64,8 +64,10 @@ def set_states(
 
 
 @pytest.fixture
-async def entry(hass: HomeAssistant) -> MockConfigEntry:
+async def entry(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> MockConfigEntry:
     """Set up an appliance."""
+    # Not close to midnight or to the next minute, whenever the tests run
+    freezer.move_to(dt_util.now().replace(hour=12, minute=0, second=1, microsecond=0))
     set_states(hass)
     entry = MockConfigEntry(
         domain=DOMAIN, title="Fridge", data=DATA, options={"notify": ["mobile_app_a"]}
