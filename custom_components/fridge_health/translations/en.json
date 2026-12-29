@@ -81,7 +81,7 @@
           "alerts": "Choose what to be notified about.",
           "warm_minutes": "Prevents messages while loading food.",
           "notice": "How much more energy the appliance uses than normal.",
-          "correction": "How much more energy is expected per degree in a warmer room."
+          "correction": "Expected extra consumption per degree in a warmer room. Only the starting value, the appliance learns its own over time."
         }
       }
     },
@@ -127,6 +127,8 @@
           "fridge_seal": "Fridge door seal",
           "freezer_seal": "Freezer door seal",
           "ice_or_condenser": "Ice or dirty condenser",
+          "ice_or_refrigerant": "Ice or low refrigerant",
+          "unclear": "Cause not clear",
           "poor_cooling": "Cools poorly"
         }
       },
@@ -165,6 +167,15 @@
       },
       "freezer_warming": {
         "name": "Freezer warming"
+      },
+      "fridge_cooling": {
+        "name": "Fridge cooling"
+      },
+      "freezer_cooling": {
+        "name": "Freezer cooling"
+      },
+      "trend": {
+        "name": "Long-term trend"
       }
     },
     "binary_sensor": {

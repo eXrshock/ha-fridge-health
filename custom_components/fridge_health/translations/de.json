@@ -81,7 +81,7 @@
           "alerts": "Wähle aus, worüber du informiert werden willst.",
           "warm_minutes": "Verhindert Meldungen beim Einräumen.",
           "notice": "So viel mehr Energie benötigt das Gerät als normal.",
-          "correction": "So viel mehr Verbrauch gilt je Grad in einem wärmeren Raum als normal."
+          "correction": "Erwarteter Mehrverbrauch je Grad in einem wärmeren Raum. Nur der Startwert, mit der Zeit wird der eigene Wert des Geräts gelernt."
         }
       }
     },
@@ -127,6 +127,8 @@
           "fridge_seal": "Dichtung Kühlfach",
           "freezer_seal": "Dichtung Eisfach",
           "ice_or_condenser": "Eis oder Kühlkörper verschmutzt",
+          "ice_or_refrigerant": "Eis oder Kältemittelmangel",
+          "unclear": "Ursache nicht eindeutig",
           "poor_cooling": "Kühlt schlecht"
         }
       },
@@ -165,6 +167,15 @@
       },
       "freezer_warming": {
         "name": "Erwärmung Eisfach"
+      },
+      "fridge_cooling": {
+        "name": "Abkühlung Kühlfach"
+      },
+      "freezer_cooling": {
+        "name": "Abkühlung Eisfach"
+      },
+      "trend": {
+        "name": "Langzeittrend"
       }
     },
     "binary_sensor": {

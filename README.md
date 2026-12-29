@@ -33,7 +33,7 @@ It only calculates with sensors you already have. It never switches anything, wo
 
 ### How it works
 
-1. **Collect:** During the day it adds up consumption, compressor runtime, starts, door openings and room temperature. While the compressor is off, it measures how fast the inside warms up.
+1. **Collect:** During the day it adds up consumption, compressor runtime, starts, door openings and room temperature. It also measures how fast the inside warms up while the compressor is off and cools down while it is running.
 2. **Learn:** Learning starts by itself. After 7 valid days there is a preliminary normal value, after 14 the final one.
 3. **Compare:** After about 12 days there is a preliminary assessment, after 3 weeks the full one. Every night the last 7 valid days are compared with the normal value and corrected for the room temperature.
 
@@ -82,11 +82,15 @@ Choose the phones, the messages and the limits in the options. Every message can
 | Possible cause | Derived from |
 |---|---|
 | Door is opened more often or longer | 30 % more openings, or open 50 % longer |
-| Fridge or freezer door seal | That compartment warms up 25 % faster while the compressor is off |
-| Ice or dirty condenser | Higher consumption without one of the signs above |
+| Fridge or freezer door seal | Only that compartment warms up at least 20 % faster, and it does not cool down faster as well |
+| Ice or dirty condenser | It warms up as usual, but cools down more slowly, or the compressor needs more power |
+| Ice or low refrigerant | Like above, but the running compressor also needs less power |
+| Cause not clear | None of these patterns fits, for example because there is much less food inside than usual |
 | Cools poorly | Longer runtime, but warmer inside |
 
-The possible cause is a hint, not a diagnosis.
+The possible cause is a hint, not a diagnosis. Without inside temperatures, it can only tell apart the door and everything else.
+
+**Why both speeds?** With less food inside, a compartment warms up faster *and* cools down faster. That is no fault. A leaking seal only lets it warm up faster. Ice, dust or a lack of refrigerant only makes it cool down more slowly. Differences in the room temperature are taken into account, and phases right after a door opening are not measured.
 
 ### Requirements
 
@@ -136,7 +140,7 @@ The button *Learn again* discards everything learned and is only needed in speci
 | Sensor not reachable for longer than | 60 min | Time until the message |
 | Notice / warning for extra consumption from | 15 % / 30 % | Compared with normal |
 | Compressor is running above | 30 W | Power threshold |
-| Correction per degree | 9 % | Expected extra consumption in a warmer room |
+| Correction per degree | 9 % | Expected extra consumption in a warmer room. Only the starting value, see below. |
 
 ### Entities
 
@@ -147,6 +151,8 @@ The button *Learn again* discards everything learned and is only needed in speci
 | Energy, runtime and compressor starts today | Running totals of the day |
 | Door openings and door open today | Only with a door contact |
 | Fridge / freezer warming | How fast it warms up while the compressor is off, only with an inside temperature |
+| Fridge / freezer cooling | How fast it cools down while the compressor is running, disabled at first |
+| Long-term trend | Change compared with a year ago, or with the first weeks known. Appears after four to five months. |
 | Compressor | Whether it is running |
 | Problem | On for *Uses more energy* and *Please check* |
 | Door open too long, fridge / freezer too warm, sensor not reachable | On while the message applies |
@@ -208,7 +214,7 @@ actions:
 - If the condition stays on *Still learning*, the plug, the meter or the room sensor was probably unavailable for more than 10 % of the day. The diagnostics file lists every day and whether it was valid.
 - A day with an impossible step of the meter (more than 5 kWh at once) does not count.
 - If a chosen sensor is deleted, Home Assistant shows a repair notice.
-- The room correction (9 % per °C) is an estimate and can be changed in the options.
+- The influence of the room temperature starts at 9 % per °C. After 20 days, the appliance learns its own value for each thermostat setting, at most 4 points higher or lower. The value in use is the attribute `room_influence` of the condition.
 
 ### Known limitations
 
@@ -255,7 +261,7 @@ Sie rechnet nur mit Sensoren, die du schon hast. Sie schaltet nichts, arbeitet l
 
 ### So funktioniert es
 
-1. **Sammeln:** Tagsüber werden Verbrauch, Laufzeit des Kompressors, Starts, Türöffnungen und Raumtemperatur erfasst. Steht der Kompressor, wird gemessen, wie schnell es innen warm wird.
+1. **Sammeln:** Tagsüber werden Verbrauch, Laufzeit des Kompressors, Starts, Türöffnungen und Raumtemperatur erfasst. Gemessen wird auch, wie schnell es innen warm wird, solange der Kompressor steht, und wie schnell es kalt wird, solange er läuft.
 2. **Lernen:** Das Lernen startet von selbst. Nach 7 gültigen Tagen gibt es einen vorläufigen Normalwert, nach 14 den endgültigen.
 3. **Vergleichen:** Nach etwa 12 Tagen gibt es eine vorläufige Bewertung, nach 3 Wochen die volle. Jede Nacht werden die letzten 7 gültigen Tage mit dem Normalwert verglichen. Die Raumtemperatur wird dabei herausgerechnet.
 
@@ -304,11 +310,15 @@ Handys, Meldungen und Grenzwerte werden in den Optionen ausgewählt. Jede Meldun
 | Mögliche Ursache | Abgeleitet aus |
 |---|---|
 | Tür wird öfter oder länger geöffnet | 30 % mehr Öffnungen oder 50 % länger offen |
-| Dichtung Kühlfach oder Eisfach | Das Fach wird in den Laufpausen 25 % schneller warm |
-| Eis oder Kühlkörper verschmutzt | Mehrverbrauch ohne eines der Anzeichen darüber |
+| Dichtung Kühlfach oder Eisfach | Nur dieses Fach wird mindestens 20 % schneller warm und kühlt nicht zugleich schneller ab |
+| Eis oder Kühlkörper verschmutzt | Es wird normal warm, kühlt aber langsamer ab, oder der Kompressor benötigt mehr Leistung |
+| Eis oder Kältemittelmangel | Wie darüber, aber der laufende Kompressor benötigt zugleich weniger Leistung |
+| Ursache nicht eindeutig | Keines dieser Muster passt, zum Beispiel weil viel weniger Inhalt als sonst im Gerät ist |
 | Kühlt schlecht | Längere Laufzeit, aber innen wärmer |
 
-Die mögliche Ursache ist ein Hinweis, keine Diagnose.
+Die mögliche Ursache ist ein Hinweis, keine Diagnose. Ohne Innentemperaturen lässt sich nur die Tür von allem anderen unterscheiden.
+
+**Warum beide Geschwindigkeiten?** Mit weniger Inhalt wird ein Fach schneller warm *und* schneller kalt. Das ist kein Defekt. Bei einer undichten Dichtung wird es nur schneller warm. Bei Eis, Staub oder fehlendem Kältemittel kühlt es nur langsamer ab. Unterschiede der Raumtemperatur werden berücksichtigt, und direkt nach einer Türöffnung wird nicht gemessen.
 
 ### Voraussetzungen
 
@@ -358,7 +368,7 @@ Der Knopf *Neu lernen* verwirft alles Gelernte und ist nur in Sonderfällen nöt
 | Sensor nicht erreichbar länger als | 60 min | Zeit bis zur Meldung |
 | Hinweis / Warnung bei Mehrverbrauch ab | 15 % / 30 % | Verglichen mit dem Normalwert |
 | Kompressor läuft ab | 30 W | Leistungsschwelle |
-| Korrektur je Grad | 9 % | Erwarteter Mehrverbrauch in einem wärmeren Raum |
+| Korrektur je Grad | 9 % | Erwarteter Mehrverbrauch in einem wärmeren Raum. Nur der Startwert, siehe unten. |
 
 ### Entitäten
 
@@ -369,6 +379,8 @@ Der Knopf *Neu lernen* verwirft alles Gelernte und ist nur in Sonderfällen nöt
 | Energie, Laufzeit und Kompressorstarts heute | Laufende Tageswerte |
 | Türöffnungen und Tür offen heute | Nur mit Türkontakt |
 | Erwärmung Kühlfach / Eisfach | Wie schnell es in den Laufpausen warm wird, nur mit Innentemperatur |
+| Abkühlung Kühlfach / Eisfach | Wie schnell es kalt wird, während der Kompressor läuft, anfangs deaktiviert |
+| Langzeittrend | Änderung gegenüber dem Vorjahr oder den ersten bekannten Wochen. Erscheint nach vier bis fünf Monaten. |
 | Kompressor | Ob er gerade läuft |
 | Problem | An bei *Benötigt mehr Energie* und *Bitte prüfen* |
 | Tür zu lange offen, Kühlfach / Eisfach zu warm, Sensor nicht erreichbar | An, solange die Meldung gilt |
@@ -430,7 +442,7 @@ actions:
 - Bleibt der Zustand auf *Lernt noch*, waren vermutlich Steckdose, Zähler oder Raumsensor mehr als 10 % des Tages nicht verfügbar. Die Diagnosedatei zeigt jeden Tag und ob er gültig war.
 - Ein Tag mit einem unmöglichen Zählersprung (mehr als 5 kWh auf einmal) zählt nicht.
 - Wird ein ausgewählter Sensor gelöscht, zeigt Home Assistant einen Reparaturhinweis.
-- Die Raumkorrektur (9 % je °C) ist ein Schätzwert und lässt sich in den Optionen ändern.
+- Der Einfluss der Raumtemperatur beginnt bei 9 % je °C. Nach 20 Tagen lernt das Gerät für jede Reglerstellung seinen eigenen Wert, höchstens 4 Punkte höher oder niedriger. Der verwendete Wert steht im Attribut `room_influence` beim Zustand.
 
 ### Bekannte Grenzen
 

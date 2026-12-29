@@ -6,6 +6,13 @@ The coldest temperatures of a day show at which thermostat setting the appliance
 runs. This is called an operating point. Each operating point has its own
 reference, with which the latest valid days are compared. By itself, a reference
 only ever gets better, so that slow wear is never learned as normal.
+
+The cause is derived from how fast a compartment gets warmer while the compressor
+is off and colder while it is running. With the heat capacity C of the content, the
+heat q that enters and the cooling capacity Q, the speeds are
+    warming = q / C        cooling = (Q - q) / C        total = Q / C
+More or less food changes both speeds alike, a leaking seal only the warming, and
+ice or a dirty condenser only the total.
 """
 
 from __future__ import annotations
@@ -26,8 +33,20 @@ MIN_COVERAGE = 0.9
 MAX_GAP = 3600
 MAX_KWH_STEP = 5
 MIN_FACTOR = 0.2
-PAUSE_SETTLE = 45 * 60
-PAUSE_MIN_LENGTH = 30 * 60
+PAUSE_SETTLE = 30 * 60
+PAUSE_MIN_LENGTH = 20 * 60
+RUN_SETTLE = 15 * 60
+RUN_MIN_LENGTH = 20 * 60
+# An open door disturbs the temperature for a while
+DOOR_SETTLE = 30 * 60
+SEAL_WARMING = 20
+# A seal affects one compartment. If both get warmer faster, it is something else.
+SEAL_ONLY_ONE = 0.5
+CAPACITY_LOSS = -10
+MORE_COOLING = 10
+LESS_POWER = -4
+MORE_POWER = 5
+SAME_FREEZER = 1.0
 MAX_RECORDS = 800
 MAX_EVENTS = 50
 POINT_SHIFT = 2.0
@@ -44,6 +63,18 @@ DOOR_LONGER_OPEN = 50
 DOOR_MIN_EXTRA_MINUTES = 5
 UNUSUAL_OPEN_MINUTES = 30
 UNUSUAL_ROOM_DIFFERENCE = 5
+# Until enough days are known, the configured influence of the room counts
+CORRECTION_MIN_DAYS = 20
+CORRECTION_UNCERTAINTY = 0.02
+# A fault that begins together with warm weather must not be learned as normal
+CORRECTION_MAX_CHANGE = 0.04
+CORRECTION_MAX_DEVIATION = 0.6
+# Days in a row are similar, so three of them say only as much as one
+CORRECTION_SIMILAR_DAYS = 3
+TREND_DAYS = 28
+TREND_MIN_DAYS = 14
+TREND_MIN_SPAN = 90
+TREND_SPAN = 365
 
 LEARNING = "learning"
 GOOD = "good"
@@ -65,6 +96,8 @@ CAUSE_DOOR = "door_opened_more"
 CAUSE_FRIDGE_SEAL = "fridge_seal"
 CAUSE_FREEZER_SEAL = "freezer_seal"
 CAUSE_ICE = "ice_or_condenser"
+CAUSE_LESS_REFRIGERANT = "ice_or_refrigerant"
+CAUSE_UNCLEAR = "unclear"
 CAUSE_POOR_COOLING = "poor_cooling"
 CAUSES = [
     CAUSE_NONE,
@@ -72,6 +105,8 @@ CAUSES = [
     CAUSE_FRIDGE_SEAL,
     CAUSE_FREEZER_SEAL,
     CAUSE_ICE,
+    CAUSE_LESS_REFRIGERANT,
+    CAUSE_UNCLEAR,
     CAUSE_POOR_COOLING,
 ]
 
@@ -95,7 +130,10 @@ CHANGES = (
     "open_minutes",
     "freezer_rate",
     "fridge_rate",
+    "freezer_cool",
+    "fridge_cool",
 )
+SPEEDS = ("freezer_rate", "fridge_rate", "freezer_cool", "fridge_cool")
 METRICS = (
     *CHANGES,
     "room",
@@ -122,6 +160,57 @@ def midnight(day: date, like: datetime) -> datetime:
     return datetime.combine(day, datetime.min.time(), like.tzinfo)
 
 
+def middle(values: Sequence[float | None]) -> float | None:
+    """Return the median, ignoring missing values."""
+    known = [value for value in values if value is not None]
+    return float(median(known)) if known else None
+
+
+class Slope:
+    """Straight line through values, weighted by how long they lasted."""
+
+    def __init__(self) -> None:
+        """Initialize the sums."""
+        self._w = self._x = self._y = self._xx = self._xy = 0.0
+
+    def add(self, hours: float, value: float, weight: float) -> None:
+        """Add a value."""
+        self._w += weight
+        self._x += weight * hours
+        self._y += weight * value
+        self._xx += weight * hours * hours
+        self._xy += weight * hours * value
+
+    @property
+    def value(self) -> float | None:
+        """Return the change per hour."""
+        spread = self._w * self._xx - self._x * self._x
+        if spread <= 0:
+            return None
+        return (self._w * self._xy - self._x * self._y) / spread
+
+
+@dataclass
+class Phase:
+    """A run or a pause of the compressor."""
+
+    since: datetime
+    running: bool
+    slopes: dict[str, Slope] = field(
+        default_factory=lambda: {part: Slope() for part in PARTS}
+    )
+
+    @property
+    def settle(self) -> int:
+        """Return after how many seconds the temperature changes steadily."""
+        return RUN_SETTLE if self.running else PAUSE_SETTLE
+
+    @property
+    def length(self) -> int:
+        """Return for how many seconds it has to be measured at least."""
+        return RUN_MIN_LENGTH if self.running else PAUSE_MIN_LENGTH
+
+
 @dataclass
 class Day:
     """Running totals of one day."""
@@ -145,6 +234,8 @@ class Day:
     temp_min: dict[str, float] = field(default_factory=dict)
     freezer_rates: list[float] = field(default_factory=list)
     fridge_rates: list[float] = field(default_factory=list)
+    freezer_cools: list[float] = field(default_factory=list)
+    fridge_cools: list[float] = field(default_factory=list)
     # Time around midnight for which the energy is not known
     kwh_lost_s: float = 0
 
@@ -181,8 +272,11 @@ class Day:
             + self.freezer_openings
             + self.shared_openings,
             "open_minutes": round(self.open_s / 60, 1) if self.has_door else None,
-            "freezer_rate": mean(self.freezer_rates),
-            "fridge_rate": mean(self.fridge_rates),
+            # The median ignores phases in which food was put in or taken out
+            "freezer_rate": middle(self.freezer_rates),
+            "fridge_rate": middle(self.fridge_rates),
+            "freezer_cool": middle(self.freezer_cools),
+            "fridge_cool": middle(self.fridge_cools),
             **{
                 f"{part}_mean": round(self.temp_sum[part] / self.temp_s[part], 2)
                 if self.temp_s.get(part)
@@ -213,7 +307,12 @@ class Assessment:
 
 
 def _summary(days: list[dict[str, Any]]) -> Values:
-    return {metric: mean([day.get(metric) for day in days]) for metric in METRICS}
+    return {
+        metric: (middle if metric in SPEEDS else mean)(
+            [day.get(metric) for day in days]
+        )
+        for metric in METRICS
+    }
 
 
 def _changes(current: Values, ref: Values) -> dict[str, int | None]:
@@ -255,15 +354,18 @@ class Calculator:
         self.compressor: bool | None = None
         self.room: float | None = None
         self.temps: Values = {"fridge": None, "freezer": None}
-        self.rates: Values = {"fridge": None, "freezer": None}
+        self.rates: Values = dict.fromkeys(
+            ("fridge", "freezer", "fridge_cool", "freezer_cool")
+        )
+        # Learned influence of the room temperature for each operating point
+        self.corrections: dict[str, float] = {}
         self._door_open: dict[str, bool | None] = {}
         self._door_last: dict[str, bool] = {}
         self._door_changed: dict[str, datetime] = {}
         self._last: datetime | None = None
         self._kwh: float | None = None
         self._kwh_lost: datetime | None = None
-        self._pause_since: datetime | None = None
-        self._pause_start: tuple[datetime, Values] | None = None
+        self._phase: Phase | None = None
 
     # Time ------------------------------------------------------------------
     def advance(self, now: datetime) -> bool:
@@ -291,12 +393,6 @@ class Calculator:
                 self._last = None
             closed = True
         self._account(now)
-        if (
-            self._pause_since
-            and self._pause_start is None
-            and elapsed(self._pause_since, now) >= PAUSE_SETTLE
-        ):
-            self._pause_start = (now, dict(self.temps))
         return closed
 
     def _account(self, until: datetime) -> None:
@@ -307,6 +403,8 @@ class Calculator:
             return
         seconds = elapsed(since, until)
         if not 0 < seconds <= MAX_GAP:
+            if seconds:
+                self._phase = None
             return
         if self.compressor is not None:
             day.known_s += seconds
@@ -323,6 +421,8 @@ class Calculator:
             day.has_door = True
         if self.door_open:
             day.open_s += seconds
+        if self._phase:
+            self._follow(self._phase, since, until)
         freezer = self.temps["freezer"]
         if freezer is not None and freezer > DEFROST_TEMPERATURE:
             # Warm food next to the sensor does not count as defrosting
@@ -336,12 +436,13 @@ class Calculator:
         if running == self.compressor:
             return
         previous, self.compressor = self.compressor, running
-        if running and previous is False:
-            if self.day:
-                self.day.starts += 1
-            self._measure_rates(now)
-        self._pause_start = None
-        self._pause_since = now if running is False and previous else None
+        if running and previous is False and self.day:
+            self.day.starts += 1
+        self._measure_speed(now)
+        # The beginning of a phase is only known if the state was known before
+        self._phase = (
+            None if running is None or previous is None else Phase(now, running)
+        )
 
     def set_energy(self, kwh: float | None, now: datetime) -> None:
         """Handle a meter reading."""
@@ -408,34 +509,49 @@ class Calculator:
             else:
                 self.day.fridge_openings += 1
 
-    # Warming while the compressor is off -----------------------------------
-    def _stayed_closed(self, part: str) -> bool:
+    # Speed of warming and cooling ------------------------------------------
+    def _follow(self, phase: Phase, since: datetime, until: datetime) -> None:
+        """Add the temperatures between two moments to a run or a pause."""
+        begin = max(elapsed(phase.since, since), phase.settle)
+        end = elapsed(phase.since, until)
+        if end <= begin:
+            return
+        for part, slope in list(phase.slopes.items()):
+            if (value := self.temps[part]) is None:
+                del phase.slopes[part]
+            else:
+                slope.add((begin + end) / 2 / 3600, value, end - begin)
+
+    def _undisturbed(self, part: str, phase: Phase) -> bool:
+        """Return if the door was closed long enough before and during a phase."""
         for door in (part, SHARED):
             if self._door_open.get(door):
                 return False
             changed = self._door_changed.get(door)
-            if changed and self._pause_since and changed >= self._pause_since:
+            if changed and (elapsed(phase.since, changed) > phase.settle - DOOR_SETTLE):
                 return False
         return True
 
-    def _measure_rates(self, now: datetime) -> None:
+    def _measure_speed(self, now: datetime) -> None:
+        phase = self._phase
         if (
-            not self._pause_start
-            or elapsed(self._pause_start[0], now) < PAUSE_MIN_LENGTH
+            phase is None
+            or self.day is None
+            or elapsed(phase.since, now) < phase.settle + phase.length
         ):
             return
-        start, before = self._pause_start
-        hours = elapsed(start, now) / 3600
-        for part, rates in (
-            ("fridge", self.day.fridge_rates if self.day else []),
-            ("freezer", self.day.freezer_rates if self.day else []),
-        ):
-            old, new = before[part], self.temps[part]
-            if old is None or new is None or not self._stayed_closed(part):
+        for part, slope in phase.slopes.items():
+            if slope.value is None or not self._undisturbed(part, phase):
                 continue
-            rate = round((new - old) / hours, 2)
-            self.rates[part] = rate
-            rates.append(rate)
+            speed = round(-slope.value if phase.running else slope.value, 3)
+            if speed <= 0:
+                # Food that was put in or taken out outweighs everything else
+                continue
+            self.rates[f"{part}_cool" if phase.running else part] = speed
+            values: list[float] = getattr(
+                self.day, f"{part}_{'cools' if phase.running else 'rates'}"
+            )
+            values.append(speed)
 
     # Events and controls ---------------------------------------------------
     def _event(self, kind: str, day: str, **details: Any) -> None:
@@ -447,6 +563,7 @@ class Calculator:
         """Discard all references and start learning tomorrow."""
         self.start = now.date().isoformat()
         self.references = {}
+        self.corrections = {}
         self.point = "1"
         self.poor_cooling = False
         self._pending = []
@@ -478,6 +595,8 @@ class Calculator:
         if not record["valid"] or self.start is None or record["date"] <= self.start:
             return
         self._classify(record)
+        if self.assess().condition not in (NOTICE, WARNING):
+            self._learn_correction(self.point)
         self._freeze_reference()
         self._improve_reference(record["date"])
 
@@ -524,11 +643,51 @@ class Calculator:
             return 0
         return sum(shifts) / len(shifts)
 
+    # Influence of the room -------------------------------------------------
+    def _learn_correction(self, point: str) -> None:
+        """Learn how much more energy a warmer room costs at this setting.
+
+        The measured value and the configured one are weighted by how certain they
+        are. With few days or a steady room temperature, the configured one wins.
+        """
+        days = self._days(point)
+        if len(days) < CORRECTION_MIN_DAYS:
+            self.corrections.pop(point, None)
+            return
+        usual = median(day["kwh"] for day in days)
+        pairs = [
+            (day["room"], day["kwh"] / usual)
+            for day in days
+            if abs(day["kwh"] / usual - 1) < CORRECTION_MAX_DEVIATION
+        ]
+        room = sum(pair[0] for pair in pairs) / len(pairs)
+        kwh = sum(pair[1] for pair in pairs) / len(pairs)
+        squares = sum((pair[0] - room) ** 2 for pair in pairs)
+        if squares <= 0:
+            return
+        slope = sum((pair[0] - room) * (pair[1] - kwh) for pair in pairs) / squares
+        noise = sum((pair[1] - kwh - slope * (pair[0] - room)) ** 2 for pair in pairs)
+        noise = max(noise, 1e-6) / (len(pairs) - 2)
+        certain = squares / noise / CORRECTION_SIMILAR_DAYS
+        assumed = 1 / CORRECTION_UNCERTAINTY**2
+        learned = (slope * certain + self.correction * assumed) / (certain + assumed)
+        self.corrections[point] = max(
+            0,
+            self.correction - CORRECTION_MAX_CHANGE,
+            min(self.correction + CORRECTION_MAX_CHANGE, learned),
+        )
+
+    @property
+    def room_correction(self) -> float:
+        """Return the extra consumption per degree that is used now, in percent."""
+        return self.corrections.get(self.point, self.correction) * 100
+
     def _expected(self, metric: str, room: float, center: dict[str, Any]) -> float:
         value: float = center[metric]
         difference: float = max(-5, min(5, room - center["room"]))
         # A high correction must not lead to zero in a cold room
-        return value * max(MIN_FACTOR, 1 + self.correction * difference)
+        correction = self.corrections.get(self.point, self.correction)
+        return value * max(MIN_FACTOR, 1 + correction * difference)
 
     def _classify(self, record: dict[str, Any]) -> None:
         center = self._center(self.point)
@@ -694,6 +853,106 @@ class Calculator:
             extra >= DOOR_MIN_EXTRA_MINUTES
         )
 
+    @staticmethod
+    def _total(values: Values, part: str) -> float | None:
+        """Return the speed of warming and cooling together."""
+        warming, cooling = values.get(f"{part}_rate"), values.get(f"{part}_cool")
+        if warming is None:
+            return None
+        if cooling is not None:
+            return warming + cooling
+        # Not measured, for example because the runs are too short. What a
+        # compartment gains during the pauses, it loses during the runs.
+        return warming / (values["duty"] or 100) * 100
+
+    def _fault(self, current: Values, ref: Values, change: dict[str, Any]) -> str:
+        """Find out whether more heat enters or the cooling has become weaker."""
+        seals = {"fridge": CAUSE_FRIDGE_SEAL, "freezer": CAUSE_FREEZER_SEAL}
+        if any(
+            (ref.get(f"{part}_cool") is None) != (current.get(f"{part}_cool") is None)
+            for part in PARTS
+        ):
+            # Compare like with like: older references do not know the cooling
+            ref, current = (
+                {**values, "fridge_cool": None, "freezer_cool": None}
+                for values in (ref, current)
+            )
+        totals: dict[str, float] = {}
+        warmings: dict[str, float] = {}
+        for part in PARTS:
+            before, now = self._total(ref, part), self._total(current, part)
+            if not before or now is None or change[f"{part}_rate"] is None:
+                continue
+            totals[part] = (now / before - 1) * 100
+            # A warmer room or a colder inside also lets in more heat
+            gaps = [
+                (values["room"] or 0) - (values[f"{part}_mean"] or 0)
+                for values in (ref, current)
+            ]
+            warmings[part] = change[f"{part}_rate"]
+            if min(gaps) > 0:
+                warmings[part] = (warmings[part] + 100) * gaps[0] / gaps[1] - 100
+        if warmings and max(warmings.values()) >= SEAL_WARMING:
+            part = max(warmings, key=warmings.__getitem__)
+            others = [value for key, value in warmings.items() if key != part]
+            if totals[part] <= MORE_COOLING and all(
+                value <= SEAL_ONLY_ONE * warmings[part] for value in others
+            ):
+                return seals[part]
+            # Less food explains at least a part of it
+            return CAUSE_UNCLEAR
+        if (change["watts"] or 0) >= MORE_POWER:
+            # The condenser gets rid of its heat less easily
+            return CAUSE_ICE
+        known = any(ref.get(f"{part}_rate") is not None for part in PARTS)
+        if known and not any(total <= CAPACITY_LOSS for total in totals.values()):
+            # Not weaker, or the pauses have become too short to measure it
+            return CAUSE_UNCLEAR
+        freezer = [values.get("freezer_mean") for values in (ref, current)]
+        if (
+            totals
+            and (change["watts"] or 0) <= LESS_POWER
+            # A colder freezer also lowers the power
+            and freezer[0] is not None
+            and freezer[1] is not None
+            and freezer[1] >= freezer[0] - SAME_FREEZER
+        ):
+            return CAUSE_LESS_REFRIGERANT
+        return CAUSE_ICE
+
+    def trend(self) -> dict[str, Any] | None:
+        """Compare the last weeks with those a year ago, or the first ones known."""
+        days = self._days(self.point)
+        recent = days[-TREND_DAYS:]
+        if len(recent) < TREND_MIN_DAYS:
+            return None
+        room = float(median(day["room"] for day in recent))
+        last = date.fromisoformat(recent[-1]["date"])
+
+        def age(day: dict[str, Any]) -> int:
+            return (last - date.fromisoformat(day["date"])).days
+
+        old = [
+            day
+            for day in days
+            if age(day) - age(recent[0]) >= TREND_MIN_SPAN
+            and abs(day["room"] - room) <= MAX_ROOM_DIFFERENCE
+        ]
+        old = sorted(old, key=lambda day: abs(age(day) - TREND_SPAN))[:TREND_DAYS]
+        if len(old) < TREND_MIN_DAYS:
+            return None
+        center = {"kwh": 1.0, "room": room}
+        before, now = (
+            median(
+                day["kwh"] / self._expected("kwh", day["room"], center) for day in group
+            )
+            for group in (old, recent)
+        )
+        return {
+            "change": round((now / before - 1) * 100, 1),
+            "since": sorted(day["date"] for day in old)[len(old) // 2],
+        }
+
     def assess(self) -> Assessment:
         """Compare the latest valid days with the reference."""
         entry = self.references.get(self.point)
@@ -744,12 +1003,8 @@ class Calculator:
         if condition in (NOTICE, WARNING):
             if self._door_explains(current, ref, change):
                 cause = CAUSE_DOOR
-            elif (change["fridge_rate"] or 0) >= 25:
-                cause = CAUSE_FRIDGE_SEAL
-            elif (change["freezer_rate"] or 0) >= 25:
-                cause = CAUSE_FREEZER_SEAL
             else:
-                cause = CAUSE_ICE
+                cause = self._fault(current, ref, change)
         return Assessment(
             condition, cause, extra, count, preliminary, ref, current, change
         )
@@ -770,6 +1025,7 @@ class Calculator:
             "saved": self._last.isoformat() if self._last else None,
             "kwh": self._kwh,
             "rates": self.rates,
+            "corrections": self.corrections,
         }
 
     def load(self, data: dict[str, Any]) -> None:
@@ -786,7 +1042,13 @@ class Calculator:
             # Fields of another version must not prevent loading
             known = {item.name for item in fields(Day)}
             self.day = Day(**{k: v for k, v in data["day"].items() if k in known})
-        self.rates = data["rates"]
+        self.rates.update(data["rates"])
+        if "corrections" in data:
+            self.corrections = data["corrections"]
+        else:
+            # Stored by a version that did not learn it
+            for point in {day["point"] for day in self.records if day["point"]}:
+                self._learn_correction(point)
         if data["saved"]:
             # The time while Home Assistant was off counts as an outage
             self._kwh = data["kwh"]

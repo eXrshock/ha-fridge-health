@@ -45,6 +45,15 @@
       },
       "freezer_warming": {
         "default": "mdi:thermometer-chevron-up"
+      },
+      "fridge_cooling": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "freezer_cooling": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "trend": {
+        "default": "mdi:chart-timeline-variant"
       }
     },
     "binary_sensor": {

@@ -222,11 +222,11 @@ async def test_assessment_and_notifications(
     assert value(hass, "preliminary") == "on"
     assert await add_days(9, 0.65) == ("good", "none", "off")
     assert value(hass, "preliminary") == "off"
-    assert await add_days(7, 0.8) == ("notice", "ice_or_condenser", "on")
-    assert await add_days(7, 0.9) == ("warning", "ice_or_condenser", "on")
+    assert await add_days(7, 0.8, duty=41) == ("notice", "ice_or_condenser", "on")
+    assert await add_days(7, 0.9, duty=46) == ("warning", "ice_or_condenser", "on")
     assert len(calls) == 2
     # A further day with the same condition sends nothing
-    await add_days(1, 0.9)
+    await add_days(1, 0.9, duty=46)
     assert len(calls) == 2
     assert await add_days(3, 1.0, cold=4, duty=50) == ("learning", "none", "unknown")
     assert "colder" in calls[2].data["message"]

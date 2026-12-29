@@ -53,22 +53,15 @@ class Simulation:
             if not offline:
                 phase = self.minute % (on + off)
                 running = phase < on
-                pause = max(0, phase - on) / 60
+                # Falls evenly during a run and rises evenly during a pause
+                part_of_pause = (
+                    (1 - phase / on if running else (phase - on) / off) * off / 60
+                )
                 calc.room = room
                 temps = {
-                    "fridge": 5 - cold + fridge_rate * pause,
-                    "freezer": freezer - cold + freezer_rate * pause,
+                    "fridge": 5 - cold + fridge_rate * part_of_pause,
+                    "freezer": freezer - cold + freezer_rate * part_of_pause,
                 }
-                if running:
-                    # the reading at the start includes the last temperature
-                    temps = (
-                        {
-                            "fridge": 5 - cold + fridge_rate * off / 60,
-                            "freezer": freezer - cold + freezer_rate * off / 60,
-                        }
-                        if phase == 0
-                        else temps
-                    )
                 for part, value in temps.items():
                     calc.set_temperature(part, value)
                 calc.set_compressor(running, now)
@@ -121,7 +114,7 @@ class LogicTest(unittest.TestCase):
         )
 
     def test_fridge_seal(self):
-        result = self.reference().run(9, on=90, off=100, fridge_rate=0.7)
+        result = self.reference().run(9, on=90, off=90, fridge_rate=0.6)
         self.assertEqual(
             (result.condition, result.cause), (logic.WARNING, logic.CAUSE_FRIDGE_SEAL)
         )
@@ -130,6 +123,112 @@ class LogicTest(unittest.TestCase):
         result = self.reference().run(9, on=90, off=100, freezer_rate=2.4)
         self.assertEqual(result.cause, logic.CAUSE_FREEZER_SEAL)
 
+    def test_speeds_of_a_day(self):
+        sim = Simulation()
+        sim.run(2.1)
+        day = sim.calc.records[1]
+        self.assertAlmostEqual(day["fridge_cool"], 0.8, delta=0.03)
+        self.assertAlmostEqual(day["freezer_cool"], 3.2, delta=0.05)
+
+    def test_less_food_is_no_fault(self):
+        # Everything changes faster, but the consumption stays the same
+        sim = self.reference()
+        result = sim.run(9, on=48, off=96, freezer_rate=2, fridge_rate=0.5)
+        self.assertEqual((result.condition, result.cause), (logic.GOOD, "none"))
+        self.assertAlmostEqual(result.change["freezer_rate"], 25, delta=3)
+
+    def test_less_food_is_not_mistaken_for_a_seal(self):
+        result = self.reference().run(
+            9, on=48, off=76, freezer_rate=2.4, fridge_rate=0.6
+        )
+        self.assertEqual(result.condition, logic.NOTICE)
+        self.assertEqual(result.cause, logic.CAUSE_UNCLEAR)
+
+    def test_warm_room_is_not_mistaken_for_a_seal(self):
+        # At 24 °C, 19 % more heat enters a fridge of 5 °C than at 21 °C
+        result = self.reference().run(
+            9, on=80, off=110, room=23.9, fridge_rate=0.5, watts=95
+        )
+        self.assertIn(result.condition, (logic.NOTICE, logic.WARNING))
+        self.assertNotEqual(result.cause, logic.CAUSE_FRIDGE_SEAL)
+
+    def test_less_refrigerant(self):
+        result = self.reference().run(9, on=95, off=120, watts=69)
+        self.assertEqual(result.cause, logic.CAUSE_LESS_REFRIGERANT)
+
+    def test_reference_without_cooling_speed(self):
+        sim = self.reference()
+        for entry in sim.calc.references.values():
+            del entry["values"]["fridge_cool"], entry["values"]["freezer_cool"]
+        result = sim.run(9, on=90, off=90, fridge_rate=0.6)
+        self.assertEqual(result.cause, logic.CAUSE_FRIDGE_SEAL)
+
+    def test_door_disturbs_the_speed(self):
+        for opened, counts in ((55, True), (90, False), (150, False)):
+            sim = Simulation()
+            sim.run(1)
+            sim.calc.set_door("shared", False, sim.now)
+            sim.run(opened / 1440)
+            values = len(sim.calc.day.fridge_rates)
+            sim.calc.set_door("shared", True, sim.now)
+            sim.calc.set_door("shared", False, sim.now)
+            sim.run((185 - opened) / 1440)
+            self.assertEqual(len(sim.calc.day.fridge_rates) > values, counts, opened)
+
+    def test_room_influence_is_learned(self):
+        calc = logic.Calculator(correction=9)
+        calc.start = "2025-12-31"
+        for number in range(60):
+            room = 21 + (number * 7 % 11 - 5) * 0.4
+            calc.add_record(
+                self.record(
+                    number, room=room, kwh=0.6 * (1 + 0.05 * (room - 21)), duty=33
+                )
+            )
+        self.assertAlmostEqual(calc.room_correction, 5, delta=0.3)
+
+        # A steady room says nothing, so the configured value stays
+        calc = logic.Calculator(correction=9)
+        calc.start = "2025-12-31"
+        for number in range(60):
+            kwh = 0.6 + 0.02 * (number % 3 - 1)
+            calc.add_record(
+                self.record(number, room=21 + 0.02 * (number % 2), kwh=kwh, duty=33)
+            )
+        self.assertAlmostEqual(calc.room_correction, 9, delta=0.5)
+
+    def test_fault_in_warm_weather_is_not_learned(self):
+        calc = logic.Calculator(correction=9)
+        calc.start = "2025-12-31"
+        for number in range(60):
+            fault = number >= 30
+            room = 21 + (number % 5 - 2) * 0.3 + 2 * fault
+            kwh = 0.6 * (1 + 0.09 * (room - 21)) * (1.3 if fault else 1)
+            calc.add_record(self.record(number, room=room, kwh=kwh, duty=33))
+        self.assertIn(calc.assess().condition, (logic.NOTICE, logic.WARNING))
+        self.assertLessEqual(calc.room_correction, 13)
+
+        # The learned value survives a restart
+        restored = logic.Calculator(correction=9)
+        restored.load(json.loads(json.dumps(calc.dump())))
+        self.assertEqual(restored.room_correction, calc.room_correction)
+
+    def test_trend(self):
+        calc = logic.Calculator()
+        calc.start = "2025-12-31"
+        for number in range(110):
+            calc.add_record(self.record(number, room=21, kwh=0.6, duty=33))
+        self.assertIsNone(calc.trend())
+        for number in range(110, 420):
+            calc.add_record(
+                self.record(
+                    number, room=21, kwh=0.6 * (1 + number / 365 * 0.06), duty=33
+                )
+            )
+        trend = calc.trend()
+        self.assertAlmostEqual(trend["change"], 6.6, delta=0.3)
+        self.assertTrue(trend["since"].startswith("2026-0"))
+
     def test_door(self):
         sim = self.reference(openings=20)
         result = sim.run(9, on=80, off=120, openings=48)
@@ -137,33 +236,21 @@ class LogicTest(unittest.TestCase):
 
     def test_shared_door(self):
         sim = Simulation()
-        calc = sim.calc
-        now = sim.now
-        calc.advance(now)
-        calc.set_door("shared", False, now)
-        for minutes, temperature, opened in (
-            (0, 5, None),
-            (120, 6, 60),
-            (240, 6, None),
-        ):
-            start = now + timedelta(hours=4 * (minutes > 0) + 4 * (minutes > 120))
-            calc.set_compressor(True, start)
-            calc.set_compressor(False, start + timedelta(minutes=60))
-            calc.set_temperature("fridge", 5)
-            calc.set_temperature("freezer", -20)
-            calc.advance(start + timedelta(minutes=110))
-            if opened:
-                calc.set_door("shared", True, start + timedelta(minutes=120))
-                calc.set_door("shared", False, start + timedelta(minutes=121))
-            calc.set_temperature("fridge", temperature)
-            calc.set_temperature("freezer", -19)
-            calc.set_compressor(True, start + timedelta(minutes=170))
-        day = calc.day
+        sim.run(1)
+        sim.calc.set_door("shared", False, sim.now)
+        sim.run(120 / 1440)
+        sim.calc.set_door("shared", True, sim.now)
+        sim.calc.set_door("shared", False, sim.now)
+        sim.run(250 / 1440)
+        day = sim.calc.day
         self.assertEqual(day.shared_openings, 1)
         # The pause with an open door is not measured for either compartment
-        self.assertEqual(len(day.fridge_rates), 2)
-        self.assertEqual(len(day.freezer_rates), 2)
+        self.assertEqual((len(day.fridge_rates), len(day.freezer_rates)), (1, 1))
         self.assertEqual(day.close(86400)["openings"], 1)
+
+    def test_more_power(self):
+        result = self.reference().run(9, watts=90)
+        self.assertEqual(result.cause, logic.CAUSE_ICE)
 
     def record(self, number, **values):
         day = datetime(2026, 1, 1, tzinfo=TZ) + timedelta(days=number)
@@ -246,7 +333,7 @@ class LogicTest(unittest.TestCase):
             del record["open_minutes"]
         del calc.references["1"]["values"]["open_minutes"]
         for number in range(14, 21):
-            calc.add_record(self.record(number, kwh=0.8))
+            calc.add_record(self.record(number, kwh=0.8, duty=41))
         self.assertEqual(calc.assess().cause, logic.CAUSE_ICE)
 
     def test_short_warm_moment_is_no_defrost(self):

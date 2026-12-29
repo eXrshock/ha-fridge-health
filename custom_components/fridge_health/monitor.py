@@ -127,6 +127,8 @@ MESSAGES = {
         "fridge_seal": "check the fridge door seal",
         "freezer_seal": "check the freezer door seal",
         "ice_or_condenser": "ice in the freezer or a dirty condenser",
+        "ice_or_refrigerant": "a lot of ice or too little refrigerant",
+        "unclear": "not clear",
         "info": "Info",
         "preliminary": ". This is not final yet.",
         "door": "Door is open",
@@ -157,6 +159,8 @@ MESSAGES = {
         "fridge_seal": "Dichtung am Kühlfach prüfen",
         "freezer_seal": "Dichtung am Eisfach prüfen",
         "ice_or_condenser": "Eis im Eisfach oder Kühlkörper verschmutzt",
+        "ice_or_refrigerant": "viel Eis oder zu wenig Kältemittel",
+        "unclear": "nicht eindeutig",
         "info": "Info",
         "preliminary": ". Das ist noch nicht endgültig.",
         "door": "Tür steht offen",
@@ -218,6 +222,7 @@ class FridgeMonitor:
             correction=self.options[CONF_CORRECTION],
         )
         self.result = Assessment()
+        self.trend: dict[str, Any] | None = None
         self._notified = GOOD
         self._store = get_store(hass, entry.entry_id)
         # Kept, because the entry already has the new sensors when it is reloaded
@@ -253,6 +258,7 @@ class FridgeMonitor:
                 entities.setdefault(entity_id, []).append(key)
                 self._read(key, now)
         self.result = self.calc.assess()
+        self.trend = self.calc.trend()
 
         @callback
         def _state_changed(event: Event[EventStateChangedData]) -> None:
@@ -514,6 +520,7 @@ class FridgeMonitor:
     @callback
     def _assess(self) -> None:
         self.result = result = self.calc.assess()
+        self.trend = self.calc.trend()
         texts = self._texts()
         for event in self.calc.new_events:
             if ALERT_INFO in self.options[CONF_ALERTS] and event["type"] in (
@@ -617,6 +624,7 @@ class FridgeMonitor:
     @callback
     def _changed(self) -> None:
         self.result = self.calc.assess()
+        self.trend = self.calc.trend()
         self.async_save()
         self._update_entities()
 
