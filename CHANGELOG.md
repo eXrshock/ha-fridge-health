@@ -6,7 +6,7 @@
 
 - The cause is now derived from how fast the inside warms up *and* cools down. Less food inside or a warmer room is no longer mistaken for a leaking door seal.
 - New possible causes: "Ice or low refrigerant" and "Cause not clear"
-- Phases right after a door opening are not measured, and shorter pauses are enough
+- Nothing is measured until the inside has settled after a door opening, the longer it was open the later, and shorter pauses are enough
 - The appliance learns by itself how much the room temperature affects it, for each thermostat setting
 - New sensor "Long-term trend", which compares with the year before, and optional sensors for the cooling speed
 - Everything learned is kept
@@ -15,7 +15,7 @@
 
 - Die Ursache ergibt sich jetzt daraus, wie schnell es innen warm *und* kalt wird. Weniger Inhalt oder ein wärmerer Raum gilt nicht mehr als undichte Türdichtung.
 - Neue mögliche Ursachen: „Eis oder Kältemittelmangel“ und „Ursache nicht eindeutig“
-- Direkt nach einer Türöffnung wird nicht gemessen, und kürzere Laufpausen reichen aus
+- Nach einer Türöffnung wird erst gemessen, wenn sich die Temperatur beruhigt hat, je länger offen, desto später, und kürzere Laufpausen reichen aus
 - Das Gerät lernt selbst, wie stark die Raumtemperatur wirkt, für jede Reglerstellung
 - Neuer Sensor „Langzeittrend“, der mit dem Vorjahr vergleicht, und optionale Sensoren für die Abkühlung
 - Alles Gelernte bleibt erhalten

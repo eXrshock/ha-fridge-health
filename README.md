@@ -90,7 +90,7 @@ Choose the phones, the messages and the limits in the options. Every message can
 
 The possible cause is a hint, not a diagnosis. Without inside temperatures, it can only tell apart the door and everything else.
 
-**Why both speeds?** With less food inside, a compartment warms up faster *and* cools down faster. That is no fault. A leaking seal only lets it warm up faster. Ice, dust or a lack of refrigerant only makes it cool down more slowly. Differences in the room temperature are taken into account, and phases right after a door opening are not measured.
+**Why both speeds?** With less food inside, a compartment warms up faster *and* cools down faster. That is no fault. A leaking seal only lets it warm up faster. Ice, dust or a lack of refrigerant only makes it cool down more slowly. Differences in the room temperature are taken into account, and nothing is measured until the inside has settled after a door opening: 30 minutes, plus 15 minutes for each minute the door was open, at most 4 hours.
 
 ### Requirements
 
@@ -318,7 +318,7 @@ Handys, Meldungen und Grenzwerte werden in den Optionen ausgewählt. Jede Meldun
 
 Die mögliche Ursache ist ein Hinweis, keine Diagnose. Ohne Innentemperaturen lässt sich nur die Tür von allem anderen unterscheiden.
 
-**Warum beide Geschwindigkeiten?** Mit weniger Inhalt wird ein Fach schneller warm *und* schneller kalt. Das ist kein Defekt. Bei einer undichten Dichtung wird es nur schneller warm. Bei Eis, Staub oder fehlendem Kältemittel kühlt es nur langsamer ab. Unterschiede der Raumtemperatur werden berücksichtigt, und direkt nach einer Türöffnung wird nicht gemessen.
+**Warum beide Geschwindigkeiten?** Mit weniger Inhalt wird ein Fach schneller warm *und* schneller kalt. Das ist kein Defekt. Bei einer undichten Dichtung wird es nur schneller warm. Bei Eis, Staub oder fehlendem Kältemittel kühlt es nur langsamer ab. Unterschiede der Raumtemperatur werden berücksichtigt, und nach einer Türöffnung wird erst wieder gemessen, wenn sich die Temperatur beruhigt hat: nach 30 Minuten, plus 15 Minuten je Minute offener Tür, höchstens 4 Stunden.
 
 ### Voraussetzungen
 

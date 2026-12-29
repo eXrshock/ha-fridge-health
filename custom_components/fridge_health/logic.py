@@ -37,8 +37,11 @@ PAUSE_SETTLE = 30 * 60
 PAUSE_MIN_LENGTH = 20 * 60
 RUN_SETTLE = 15 * 60
 RUN_MIN_LENGTH = 20 * 60
-# An open door disturbs the temperature for a while
+# An opening disturbs the temperature for a while. The longer the door was open, the
+# more heat got into the food and the walls, and the longer it takes.
 DOOR_SETTLE = 30 * 60
+DOOR_SETTLE_PER_OPEN = 15
+DOOR_SETTLE_MAX = 240 * 60
 SEAL_WARMING = 20
 # A seal affects one compartment. If both get warmer faster, it is something else.
 SEAL_ONLY_ONE = 0.5
@@ -361,7 +364,8 @@ class Calculator:
         self.corrections: dict[str, float] = {}
         self._door_open: dict[str, bool | None] = {}
         self._door_last: dict[str, bool] = {}
-        self._door_changed: dict[str, datetime] = {}
+        self._door_opened: dict[str, datetime] = {}
+        self._door_calm: dict[str, datetime] = {}
         self._last: datetime | None = None
         self._kwh: float | None = None
         self._kwh_lost: datetime | None = None
@@ -500,7 +504,17 @@ class Calculator:
             self._door_last[part] = is_open
         if is_open is None or is_open == previous:
             return
-        self._door_changed[part] = now
+        if is_open:
+            self._door_opened.setdefault(part, now)
+        else:
+            was_open = elapsed(self._door_opened.pop(part, now), now)
+            # What is left of the openings before, without their basic time
+            calm = self._door_calm.get(part, now)
+            left = max(elapsed(now, calm) - DOOR_SETTLE, 0)
+            settle = DOOR_SETTLE + left + DOOR_SETTLE_PER_OPEN * was_open
+            self._door_calm[part] = now + timedelta(
+                seconds=min(settle, DOOR_SETTLE_MAX)
+            )
         if is_open and previous is not None and self.day:
             if part == SHARED:
                 self.day.shared_openings += 1
@@ -523,12 +537,12 @@ class Calculator:
                 slope.add((begin + end) / 2 / 3600, value, end - begin)
 
     def _undisturbed(self, part: str, phase: Phase) -> bool:
-        """Return if the door was closed long enough before and during a phase."""
+        """Return if the inside was calm again before the measurement began."""
         for door in (part, SHARED):
             if self._door_open.get(door):
                 return False
-            changed = self._door_changed.get(door)
-            if changed and (elapsed(phase.since, changed) > phase.settle - DOOR_SETTLE):
+            calm = self._door_calm.get(door)
+            if calm and elapsed(phase.since, calm) > phase.settle:
                 return False
         return True
 

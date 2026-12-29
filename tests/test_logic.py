@@ -164,16 +164,42 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(result.cause, logic.CAUSE_FRIDGE_SEAL)
 
     def test_door_disturbs_the_speed(self):
-        for opened, counts in ((55, True), (90, False), (150, False)):
+        for opened, minutes, counts in (
+            (55, 0, True),
+            (45, 10, False),
+            (90, 0, False),
+            (150, 0, False),
+        ):
             sim = Simulation()
             sim.run(1)
             sim.calc.set_door("shared", False, sim.now)
             sim.run(opened / 1440)
             values = len(sim.calc.day.fridge_rates)
             sim.calc.set_door("shared", True, sim.now)
+            sim.run(minutes / 1440)
             sim.calc.set_door("shared", False, sim.now)
-            sim.run((185 - opened) / 1440)
+            sim.run((185 - opened - minutes) / 1440)
             self.assertEqual(len(sim.calc.day.fridge_rates) > values, counts, opened)
+
+    def test_long_openings_take_longer(self):
+        calc = logic.Calculator()
+        now = Simulation().now
+        calc.set_door("shared", False, now)
+
+        def open_door(minutes):
+            nonlocal now
+            calc.set_door("shared", True, now)
+            now += timedelta(minutes=minutes)
+            calc.set_door("shared", False, now)
+            return (calc._door_calm["shared"] - now).total_seconds() / 60
+
+        self.assertAlmostEqual(open_door(0.5), 37.5)
+        now += timedelta(hours=1)
+        self.assertAlmostEqual(open_door(4), 90)
+        # The heat of several openings adds up
+        now += timedelta(minutes=10)
+        self.assertAlmostEqual(open_door(1), 94)
+        self.assertAlmostEqual(open_door(60), 240)
 
     def test_room_influence_is_learned(self):
         calc = logic.Calculator(correction=9)
